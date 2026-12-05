@@ -17,7 +17,7 @@ import AppLayout from "./layouts/AppLayout";
 import DashboardPage from "./pages/dashboard/DashboardPage";
 import UsersPage from "./pages/users/UsersPage";
 
-import TeamPage from "./pages/Teams/TeamPage";
+import TeamPage from "./pages/teams/TeamPage";
 import ProjectPage from "./pages/projects/ProjectPage";
 
 import TaskPage from "./pages/tasks/tasks";
