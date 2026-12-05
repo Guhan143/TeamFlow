@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  color-scheme: light;
+
+  --tf-bg: #F5F7FB;
+  --tf-surface: #FFFFFF;
+  --tf-surface-secondary: #F1F5F9;
+  --tf-primary: #4F46E5;
+  --tf-primary-hover: #4338CA;
+  --tf-text: #172033;
+  --tf-muted: #64748B;
+  --tf-border: #E2E8F0;
+  --tf-success: #16A34A;
+  --tf-danger: #DC2626;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --tf-bg: #0B1120;
+  --tf-surface: #151E2F;
+  --tf-surface-secondary: #1E293B;
+  --tf-primary: #818CF8;
+  --tf-primary-hover: #A5B4FC;
+  --tf-text: #F1F5F9;
+  --tf-muted: #94A3B8;
+  --tf-border: #263449;
+  --tf-success: #22C55E;
+  --tf-danger: #F87171;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--tf-bg);
+  color: var(--tf-text);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--tf-primary);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--tf-primary);
+  color: white;
+}
