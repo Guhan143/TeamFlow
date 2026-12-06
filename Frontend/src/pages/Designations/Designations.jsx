@@ -11,7 +11,6 @@ import DesignationTable from "../../components/designations/DesignationTable";
 import DesignationFormModal from "../../components/designations/DesignationFormModal";
 import DesignationDetailsModal from "../../components/designations/DesignationDetailsModal";
 
-
 import {
   getDesignations,
   getDepartments,
@@ -36,16 +35,32 @@ function getErrorMessage(error) {
 }
 
 export default function Designations() {
+  // --------------------------------
+  // DATA
+  // --------------------------------
+
   const [designations, setDesignations] = useState([]);
   const [departments, setDepartments] = useState([]);
+
+  // --------------------------------
+  // LOADING AND ERRORS
+  // --------------------------------
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
 
+  // --------------------------------
+  // PAGINATION
+  // --------------------------------
+
   const [page, setPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+
+  // --------------------------------
+  // STATISTICS
+  // --------------------------------
 
   const [stats, setStats] = useState({
     total: 0,
@@ -54,26 +69,21 @@ export default function Designations() {
     departments: 0,
   });
 
-  const [formOpen, setFormOpen] = useState(false);
-  const [selectedDesignation, setSelectedDesignation] = useState(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [detailsDesignation, setDetailsDesignation] = useState(null);
-
-  const requestIdRef = useRef(0);
-
   // --------------------------------
-  // COMMON FILTERS
+  // FILTERS
   // --------------------------------
 
-  const handleFilterChange = useCallback(() => {
+  const [filters, setFilters] = useState(INITIAL_FILTERS);
+
+  const handleFiltersChange = useCallback((nextValues) => {
+    setFilters(nextValues);
     setPage(1);
   }, []);
 
-  const {
-    values: filters,
-    setValues: setFilters,
-    reset: resetFilters,
-  } = useFilters(INITIAL_FILTERS, handleFilterChange);
+  const resetFilters = useCallback(() => {
+    setFilters(INITIAL_FILTERS);
+    setPage(1);
+  }, []);
 
   const filterConfig = [
     {
@@ -97,6 +107,18 @@ export default function Designations() {
       ],
     },
   ];
+
+  // --------------------------------
+  // MODAL STATES
+  // --------------------------------
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [selectedDesignation, setSelectedDesignation] = useState(null);
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsDesignation, setDetailsDesignation] = useState(null);
+
+  const requestIdRef = useRef(0);
 
   // --------------------------------
   // LOAD DESIGNATIONS
@@ -138,7 +160,7 @@ export default function Designations() {
   }, [page, filters]);
 
   // --------------------------------
-  // LOAD SUPPORTING DATA AND KPIs
+  // LOAD DEPARTMENTS AND KPIs
   // --------------------------------
 
   const loadSupportingData = useCallback(async () => {
@@ -154,12 +176,18 @@ export default function Designations() {
           limit: 100,
           is_active: true,
         }),
-        getDesignations({ skip: 0, limit: 1 }),
+
+        getDesignations({
+          skip: 0,
+          limit: 1,
+        }),
+
         getDesignations({
           skip: 0,
           limit: 1,
           is_active: true,
         }),
+
         getDesignations({
           skip: 0,
           limit: 1,
@@ -178,10 +206,14 @@ export default function Designations() {
     } catch (err) {
       console.error(
         "Unable to load designation supporting data:",
-        err,
+        err
       );
     }
   }, []);
+
+  // --------------------------------
+  // INITIAL DATA LOADING
+  // --------------------------------
 
   useEffect(() => {
     loadDesignations();
@@ -191,9 +223,13 @@ export default function Designations() {
     loadSupportingData();
   }, [loadSupportingData]);
 
+  // --------------------------------
+  // PAGINATION
+  // --------------------------------
+
   const totalPages = Math.max(
     1,
-    Math.ceil(totalItems / PAGE_SIZE),
+    Math.ceil(totalItems / PAGE_SIZE)
   );
 
   useEffect(() => {
@@ -224,6 +260,9 @@ export default function Designations() {
         loadDesignations(),
         loadSupportingData(),
       ]);
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+      throw err;
     } finally {
       setSubmitting(false);
     }
@@ -239,7 +278,7 @@ export default function Designations() {
     const confirmed = window.confirm(
       nextStatus
         ? `Activate "${designation.name}"?`
-        : `Deactivate "${designation.name}"?`,
+        : `Deactivate "${designation.name}"?`
     );
 
     if (!confirmed) return;
@@ -295,8 +334,13 @@ export default function Designations() {
     ]);
   };
 
+  // --------------------------------
+  // RENDER
+  // --------------------------------
+
   return (
     <div className="space-y-6">
+
       <SectionHeader
         title="Designations"
         description="Manage professional roles and associate them with departments."
@@ -308,7 +352,10 @@ export default function Designations() {
               onClick={handleRefresh}
               disabled={loading}
             >
-              <RefreshCw size={16} className="mr-2" />
+              <RefreshCw
+                size={16}
+                className={`mr-2 ${loading ? "animate-spin" : ""}`}
+              />
               Refresh
             </Button>
 
@@ -336,11 +383,11 @@ export default function Designations() {
         </div>
       )}
 
-      {/* Shared Filter UI */}
       <FilterBar
         filters={filterConfig}
         values={filters}
-        onChange={setFilters}
+        onChange={handleFiltersChange}
+        onReset={resetFilters}
         searchPlaceholder="Search designations..."
         showSearch
         debounceMs={400}
@@ -377,6 +424,7 @@ export default function Designations() {
         onClose={closeDetailsModal}
         designation={detailsDesignation}
       />
+
     </div>
   );
 }

@@ -12,6 +12,7 @@ export default function AllocationFilters({
     {
       key: "status",
       label: "Status",
+      type: "select",
       options: [
         { value: "all", label: "All Statuses" },
         { value: "active", label: "Active" },
@@ -20,6 +21,11 @@ export default function AllocationFilters({
     },
   ];
 
+  const handleFilterChange = (nextValues) => {
+    setSearch(nextValues.search ?? "");
+    setStatus(nextValues.status ?? "all");
+  };
+
   return (
     <FilterBar
       filters={filters}
@@ -27,10 +33,7 @@ export default function AllocationFilters({
         search,
         status,
       }}
-      onChange={(key, value) => {
-        if (key === "search") setSearch(value);
-        if (key === "status") setStatus(value);
-      }}
+      onChange={handleFilterChange}
       onReset={onReset}
       searchPlaceholder="Search allocation, project or team..."
       showSearch
