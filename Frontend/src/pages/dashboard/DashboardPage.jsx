@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Users,
@@ -45,7 +46,8 @@ import { dashboardService } from "../../services/dashboardService";
 
 const numberFormat = new Intl.NumberFormat("en-IN");
 
-const formatNumber = (value) => numberFormat.format(Number(value) || 0);
+const formatNumber = (value) =>
+  numberFormat.format(Number(value) || 0);
 
 const formatDate = (value) => {
   if (!value) return "Date unavailable";
@@ -69,15 +71,31 @@ const formatLabel = (value = "") =>
     .replaceAll("_", " ")
     .replace(/\b\w/g, (char) => char.toUpperCase());
 
-const getRoleLabel = (role) => {
-  const labels = {
-    admin: "Administrator",
-    team_manager: "Team Manager",
-    team_leader: "Team Leader",
-    member: "Team Member",
-  };
+const roleLabels = {
+  admin: "Administrator",
+  team_manager: "Team Manager",
+  team_leader: "Team Leader",
+  member: "Team Member",
+};
 
-  return labels[role] || "Workspace";
+const getRoleLabel = (role) =>
+  roleLabels[role] || "Workspace";
+
+const taskColors = {
+  todo: "#94A3B8",
+  in_progress: "#0EA5E9",
+  review: "#F59E0B",
+  changes_requested: "#EF4444",
+  completed: "#10B981",
+  cancelled: "#64748B",
+};
+
+const projectColors = {
+  planning: "#94A3B8",
+  in_progress: "#0EA5E9",
+  on_hold: "#F59E0B",
+  completed: "#10B981",
+  cancelled: "#64748B",
 };
 
 const getStatusVariant = (status) => {
@@ -105,23 +123,6 @@ const getPriorityVariant = (priority) => {
   return variants[priority] || "neutral";
 };
 
-const taskColors = {
-  todo: "#94A3B8",
-  in_progress: "#0EA5E9",
-  review: "#F59E0B",
-  changes_requested: "#EF4444",
-  completed: "#10B981",
-  cancelled: "#64748B",
-};
-
-const projectColors = {
-  planning: "#94A3B8",
-  in_progress: "#0EA5E9",
-  on_hold: "#F59E0B",
-  completed: "#10B981",
-  cancelled: "#64748B",
-};
-
 function DashboardEmptyState({ message }) {
   return (
     <EmptyState
@@ -131,6 +132,10 @@ function DashboardEmptyState({ message }) {
     />
   );
 }
+
+/* --------------------------------
+   CHART TOOLTIP
+-------------------------------- */
 
 function ChartTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
@@ -150,7 +155,9 @@ function ChartTooltip({ active, payload }) {
   );
 }
 
-/* ---------------- TASK STATUS CHART ---------------- */
+/* --------------------------------
+   TASK STATUS CHART
+-------------------------------- */
 
 function TaskStatusChart({ taskSummary }) {
   const data = useMemo(
@@ -191,7 +198,10 @@ function TaskStatusChart({ taskSummary }) {
 
   const chartData = data.filter((item) => item.value > 0);
 
-  const total = data.reduce((sum, item) => sum + item.value, 0);
+  const total = data.reduce(
+    (sum, item) => sum + item.value,
+    0,
+  );
 
   return (
     <Card className="h-full">
@@ -218,7 +228,10 @@ function TaskStatusChart({ taskSummary }) {
                   stroke="none"
                 >
                   {chartData.map((item) => (
-                    <Cell key={item.key} fill={taskColors[item.key]} />
+                    <Cell
+                      key={item.key}
+                      fill={taskColors[item.key]}
+                    />
                   ))}
                 </Pie>
 
@@ -230,8 +243,9 @@ function TaskStatusChart({ taskSummary }) {
               <p className="text-3xl font-bold text-[var(--tf-text)]">
                 {formatNumber(total)}
               </p>
-
-              <p className="text-xs text-[var(--tf-muted)]">Total Tasks</p>
+              <p className="text-xs text-[var(--tf-muted)]">
+                Total Tasks
+              </p>
             </div>
           </div>
 
@@ -266,40 +280,52 @@ function TaskStatusChart({ taskSummary }) {
   );
 }
 
-/* ---------------- PROJECT STATUS CHART ---------------- */
+/* --------------------------------
+   PROJECT STATUS CHART
+-------------------------------- */
 
 function ProjectStatusChart({ projectSummary }) {
+  const total = Number(projectSummary.total_projects) || 0;
+
+  const active = Number(projectSummary.active_projects) || 0;
+  const completed = Number(projectSummary.completed_projects) || 0;
+  const onHold = Number(projectSummary.on_hold_projects) || 0;
+  const cancelled = Number(projectSummary.cancelled_projects) || 0;
+
+  // Backend does not currently return planning_projects.
+  // Calculate it from the total project count.
+  const planning = Math.max(
+    0,
+    total - active - completed - onHold - cancelled,
+  );
+
   const data = [
     {
       key: "planning",
       label: "Planning",
-      value: Number(projectSummary.planning_projects) || 0,
+      value: planning,
     },
     {
       key: "in_progress",
       label: "In Progress",
-      value: Number(projectSummary.active_projects) || 0,
+      value: active,
     },
     {
       key: "on_hold",
       label: "On Hold",
-      value: Number(projectSummary.on_hold_projects) || 0,
+      value: onHold,
     },
     {
       key: "completed",
       label: "Completed",
-      value: Number(projectSummary.completed_projects) || 0,
+      value: completed,
     },
     {
       key: "cancelled",
       label: "Cancelled",
-      value: Number(projectSummary.cancelled_projects) || 0,
+      value: cancelled,
     },
   ];
-
-  const total =
-    Number(projectSummary.total_projects) ||
-    data.reduce((sum, item) => sum + item.value, 0);
 
   return (
     <Card className="h-full">
@@ -316,7 +342,9 @@ function ProjectStatusChart({ projectSummary }) {
           <div className="mt-6">
             <div className="mb-2 flex items-end justify-between">
               <div>
-                <p className="text-xs text-[var(--tf-muted)]">Total Projects</p>
+                <p className="text-xs text-[var(--tf-muted)]">
+                  Total Projects
+                </p>
 
                 <p className="mt-1 text-3xl font-bold text-[var(--tf-text)]">
                   {formatNumber(total)}
@@ -324,7 +352,7 @@ function ProjectStatusChart({ projectSummary }) {
               </div>
 
               <Badge variant="info">
-                {formatNumber(projectSummary.active_projects)} Active
+                {formatNumber(active)} Active
               </Badge>
             </div>
 
@@ -382,9 +410,16 @@ function ProjectStatusChart({ projectSummary }) {
 
                 <Tooltip content={<ChartTooltip />} />
 
-                <Bar dataKey="value" radius={[6, 6, 0, 0]} barSize={28}>
+                <Bar
+                  dataKey="value"
+                  radius={[6, 6, 0, 0]}
+                  barSize={28}
+                >
                   {data.map((item) => (
-                    <Cell key={item.key} fill={projectColors[item.key]} />
+                    <Cell
+                      key={item.key}
+                      fill={projectColors[item.key]}
+                    />
                   ))}
                 </Bar>
               </BarChart>
@@ -396,14 +431,19 @@ function ProjectStatusChart({ projectSummary }) {
   );
 }
 
-/* ---------------- TASK COMPLETION ---------------- */
+/* --------------------------------
+   TASK COMPLETION
+-------------------------------- */
 
 function TaskProgressCard({ stats, taskSummary }) {
   const total = Number(stats.total_tasks) || 0;
 
-  const completed = Number(stats.completed_tasks ?? taskSummary.completed) || 0;
+  const completed =
+    Number(stats.completed_tasks ?? taskSummary.completed) || 0;
 
-  const percentage = total ? Math.min(100, (completed / total) * 100) : 0;
+  const percentage = total
+    ? Math.min(100, (completed / total) * 100)
+    : 0;
 
   return (
     <Card>
@@ -446,9 +486,11 @@ function TaskProgressCard({ stats, taskSummary }) {
   );
 }
 
-/* ---------------- WORKSPACE SNAPSHOT ---------------- */
+/* --------------------------------
+   WORKSPACE SNAPSHOT
+-------------------------------- */
 
-function WorkspaceSnapshot({ stats, projectSummary, taskSummary }) {
+function WorkspaceSnapshot({ stats, projectSummary }) {
   const metrics = [
     {
       label: "Overdue Tasks",
@@ -459,7 +501,7 @@ function WorkspaceSnapshot({ stats, projectSummary, taskSummary }) {
     },
     {
       label: "Completed Tasks",
-      value: stats.completed_tasks ?? taskSummary.completed,
+      value: stats.completed_tasks,
       icon: CheckCircle2,
       iconColor: "text-[var(--tf-success)] bg-[var(--tf-success)]/10",
       valueColor: "text-[var(--tf-success)]",
@@ -518,7 +560,9 @@ function WorkspaceSnapshot({ stats, projectSummary, taskSummary }) {
   );
 }
 
-/* ---------------- UPCOMING DEADLINES ---------------- */
+/* --------------------------------
+   UPCOMING DEADLINES
+-------------------------------- */
 
 function UpcomingDeadlinesTable({ deadlines }) {
   const columns = [
@@ -547,41 +591,44 @@ function UpcomingDeadlinesTable({ deadlines }) {
       header: "Priority",
       render: (_, row) => (
         <Badge variant={getPriorityVariant(row.priority)}>
-          {formatLabel(row.priority || "normal")}
+          {formatLabel(row.priority || "medium")}
         </Badge>
       ),
     },
   ];
 
   return (
-    <div>
-      <DataTable
-        columns={columns}
-        data={deadlines}
-        getRowId={(row, index) => row.task_id || row.id || index}
-        minWidth="650px"
-        emptyTitle="No upcoming deadlines"
-        emptyDescription="Tasks approaching their due dates will appear here."
-      />
-    </div>
+    <DataTable
+      columns={columns}
+      data={deadlines}
+      getRowId={(row, index) => row.task_id || index}
+      minWidth="650px"
+      emptyTitle="No upcoming deadlines"
+      emptyDescription="Tasks approaching their due dates will appear here."
+    />
   );
 }
 
-/* ---------------- RECENT ACTIVITY ---------------- */
+/* --------------------------------
+   RECENT ACTIVITIES
+-------------------------------- */
 
 function RecentActivityTable({ activities }) {
   const columns = [
     {
       key: "message",
       header: "Activity",
-      accessor: (row) => row.message || formatLabel(row.action || "Activity"),
+      accessor: (row) =>
+        row.message || formatLabel(row.action || "Activity"),
       className: "max-w-72",
     },
     {
       key: "action",
       header: "Action",
       render: (_, row) => (
-        <Badge variant="neutral">{formatLabel(row.action || "Activity")}</Badge>
+        <Badge variant="neutral">
+          {formatLabel(row.action || "Activity")}
+        </Badge>
       ),
     },
     {
@@ -592,20 +639,154 @@ function RecentActivityTable({ activities }) {
   ];
 
   return (
-    <div>
-      <DataTable
-        columns={columns}
-        data={activities}
-        getRowId={(row, index) => row.id || index}
-        minWidth="550px"
-        emptyTitle="No recent activities"
-        emptyDescription="Workspace updates and activities will appear here."
-      />
-    </div>
+    <DataTable
+      columns={columns}
+      data={activities}
+      getRowId={(row, index) => row.id || index}
+      minWidth="550px"
+      emptyTitle="No recent activities"
+      emptyDescription="Workspace updates and activities will appear here."
+    />
   );
 }
 
-/* ---------------- MAIN DASHBOARD ---------------- */
+/* --------------------------------
+   ROLE-BASED KPI CARDS
+-------------------------------- */
+
+function getRoleStatCards(role, stats) {
+  const cards = {
+    admin: [
+      {
+        title: "Total Users",
+        value: stats.total_users,
+        description: "Active workspace users",
+        icon: Users,
+        iconColor: "primary",
+      },
+      {
+        title: "Total Teams",
+        value: stats.total_teams,
+        description: "Teams in the workspace",
+        icon: Users,
+        iconColor: "success",
+      },
+      {
+        title: "Total Projects",
+        value: stats.total_projects,
+        description: "Projects across the workspace",
+        icon: FolderKanban,
+        iconColor: "warning",
+      },
+      {
+        title: "Total Tasks",
+        value: stats.total_tasks,
+        description: "Tasks across the workspace",
+        icon: CheckSquare,
+        iconColor: "success",
+      },
+    ],
+
+    team_manager: [
+      {
+        title: "Team Members",
+        value: stats.total_members,
+        description: "Members across your teams",
+        icon: Users,
+        iconColor: "primary",
+      },
+      {
+        title: "Managed Teams",
+        value: stats.total_teams,
+        description: "Teams under your management",
+        icon: Users,
+        iconColor: "success",
+      },
+      {
+        title: "Assigned Projects",
+        value: stats.total_projects,
+        description: "Projects under your management",
+        icon: FolderKanban,
+        iconColor: "warning",
+      },
+      {
+        title: "Pending Reviews",
+        value: stats.review_tasks,
+        description: "Tasks awaiting review",
+        icon: Clock3,
+        iconColor: "warning",
+      },
+    ],
+
+    team_leader: [
+      {
+        title: "My Team Members",
+        value: stats.total_members,
+        description: "Members in your team",
+        icon: Users,
+        iconColor: "primary",
+      },
+      {
+        title: "Assigned Projects",
+        value: stats.total_projects,
+        description: "Projects assigned to your team",
+        icon: FolderKanban,
+        iconColor: "success",
+      },
+      {
+        title: "Total Tasks",
+        value: stats.total_tasks,
+        description: "Tasks within your team",
+        icon: CheckSquare,
+        iconColor: "warning",
+      },
+      {
+        title: "Pending Reviews",
+        value: stats.review_tasks,
+        description: "Submissions awaiting review",
+        icon: Clock3,
+        iconColor: "warning",
+      },
+    ],
+
+    member: [
+      {
+        title: "My Tasks",
+        value: stats.total_tasks,
+        description: "Tasks assigned to you",
+        icon: CheckSquare,
+        iconColor: "primary",
+      },
+      {
+        title: "In Progress",
+        value: stats.in_progress_tasks,
+        description: "Tasks currently in progress",
+        icon: Clock3,
+        iconColor: "warning",
+      },
+      {
+        title: "Pending Tasks",
+        value: stats.pending_tasks,
+        description: "Tasks waiting to be started or updated",
+        icon: ListTodo,
+        iconColor: "primary",
+      },
+      {
+        title: "Completed Tasks",
+        value: stats.completed_tasks,
+        description: "Tasks successfully completed",
+        icon: CheckCircle2,
+        iconColor: "success",
+      },
+    ],
+  };
+
+  return cards[role] || cards.member;
+}
+
+/* --------------------------------
+   MAIN DASHBOARD
+-------------------------------- */
 
 export default function DashboardPage() {
   const [dashboard, setDashboard] = useState(null);
@@ -624,6 +805,7 @@ export default function DashboardPage() {
       setError("");
 
       const data = await dashboardService.getOverview();
+
       setDashboard(data);
     } catch (err) {
       setError(
@@ -642,7 +824,12 @@ export default function DashboardPage() {
   }, [fetchDashboard]);
 
   if (loading && !dashboard) {
-    return <LoadingState message="Loading your dashboard..." fullPage />;
+    return (
+      <LoadingState
+        message="Loading your dashboard..."
+        fullPage
+      />
+    );
   }
 
   if (error && !dashboard) {
@@ -659,7 +846,9 @@ export default function DashboardPage() {
               Dashboard could not be loaded
             </h3>
 
-            <p className="mt-2 text-sm text-[var(--tf-muted)]">{error}</p>
+            <p className="mt-2 text-sm text-[var(--tf-muted)]">
+              {error}
+            </p>
 
             <Button
               className="mt-4"
@@ -680,76 +869,15 @@ export default function DashboardPage() {
   const projectSummary = dashboard?.project_summary || {};
 
   const role = dashboard?.role || "member";
-  const isAdmin = role === "admin";
 
-  const statCards = isAdmin
-    ? [
-        {
-          title: "Total Users",
-          value: stats.total_users,
-          description: "Active workspace users",
-          icon: Users,
-          iconColor: "primary",
-        },
-        {
-          title: "Total Teams",
-          value: stats.total_teams,
-          description: "Teams in the workspace",
-          icon: Users,
-          iconColor: "success",
-        },
-        {
-          title: "Total Projects",
-          value: stats.total_projects,
-          description: "Projects across the workspace",
-          icon: FolderKanban,
-          iconColor: "warning",
-        },
-        {
-          title: "Total Tasks",
-          value: stats.total_tasks,
-          description: "Tasks across the workspace",
-          icon: CheckSquare,
-          iconColor: "success",
-        },
-      ]
-    : [
-        {
-          title: "My Teams",
-          value: stats.total_teams,
-          description: "Teams available to you",
-          icon: Users,
-          iconColor: "primary",
-        },
-        {
-          title: "My Projects",
-          value: stats.total_projects,
-          description: "Projects within your access",
-          icon: FolderKanban,
-          iconColor: "success",
-        },
-        {
-          title: "My Tasks",
-          value: stats.total_tasks,
-          description: "Tasks within your access",
-          icon: CheckSquare,
-          iconColor: "success",
-        },
-        {
-          title: "Pending Reviews",
-          value: stats.review_tasks,
-          description: "Tasks awaiting review",
-          icon: Clock3,
-          iconColor: "warning",
-        },
-      ];
+  const statCards = getRoleStatCards(role, stats);
 
   const activities = dashboard?.recent_activities || [];
   const deadlines = dashboard?.upcoming_deadlines || [];
 
   return (
     <div className="space-y-7">
-      {/* Page Header */}
+      {/* Header */}
       <PageHeader
         title="Dashboard Overview"
         description={`Monitor your workspace, projects, and team activities · ${getRoleLabel(role)}`}
@@ -769,7 +897,6 @@ export default function DashboardPage() {
       />
 
       {/* Refresh Error */}
-
       {error && dashboard && (
         <div className="flex items-center gap-2 rounded-xl border border-[var(--tf-danger)]/30 bg-[var(--tf-danger)]/5 p-3 text-sm text-[var(--tf-danger)]">
           <AlertCircle size={17} />
@@ -778,37 +905,38 @@ export default function DashboardPage() {
       )}
 
       {/* KPI Cards */}
-
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {statCards.map((stat) => (
-          <KpiCard key={stat.title} {...stat} />
+          <KpiCard
+            key={stat.title}
+            {...stat}
+          />
         ))}
       </div>
 
       {/* Charts */}
-
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <TaskStatusChart taskSummary={taskSummary} />
 
         <ProjectStatusChart projectSummary={projectSummary} />
       </div>
 
-      {/* Progress and Workspace Snapshot */}
-
+      {/* Progress and Snapshot */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
-          <TaskProgressCard stats={stats} taskSummary={taskSummary} />
+          <TaskProgressCard
+            stats={stats}
+            taskSummary={taskSummary}
+          />
         </div>
 
         <WorkspaceSnapshot
           stats={stats}
           projectSummary={projectSummary}
-          taskSummary={taskSummary}
         />
       </div>
 
       {/* Upcoming Deadlines */}
-
       <div className="space-y-4">
         <SectionHeader
           title="Upcoming Deadlines"
@@ -820,7 +948,6 @@ export default function DashboardPage() {
       </div>
 
       {/* Recent Activities */}
-
       <div className="space-y-4">
         <SectionHeader
           title="Recent Activity"
@@ -832,7 +959,6 @@ export default function DashboardPage() {
       </div>
 
       {/* Footer */}
-
       <div className="flex items-center justify-between border-t border-[var(--tf-border)] pt-4 text-xs text-[var(--tf-muted)]">
         <span>{getRoleLabel(role)} Dashboard</span>
 

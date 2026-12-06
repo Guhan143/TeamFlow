@@ -1,12 +1,5 @@
-
 import { useCallback, useEffect, useState } from "react";
-import {
-  Users,
-  UserPlus,
-  UserCheck,
-  UserX,
-  RefreshCw,
-} from "lucide-react";
+import { Users, UserPlus, UserCheck, UserX, RefreshCw } from "lucide-react";
 
 import { usersService } from "../../services/usersService";
 import { getErrorMessage } from "../../utils/getErrorMessage";
@@ -35,6 +28,7 @@ export default function UsersPage() {
   const [stats, setStats] = useState({
     active: 0,
     inactive: 0,
+    admins: 0,
   });
 
   const [loading, setLoading] = useState(true);
@@ -92,9 +86,7 @@ export default function UsersPage() {
     } catch (err) {
       console.error("Users API error:", err.response?.data || err);
 
-      setError(
-        getErrorMessage(err, "Unable to load users.")
-      );
+      setError(getErrorMessage(err, "Unable to load users."));
     } finally {
       setLoading(false);
     }
@@ -103,16 +95,21 @@ export default function UsersPage() {
   // =========================================
   // FETCH GLOBAL STATISTICS
   // =========================================
-
   const fetchStats = useCallback(async () => {
     try {
-      const [active, inactive] = await Promise.all([
+      const [active, inactive, admins] = await Promise.all([
         usersService.getUsers({
           is_active: true,
           limit: 1,
         }),
+
         usersService.getUsers({
           is_active: false,
+          limit: 1,
+        }),
+
+        usersService.getUsers({
+          role: "admin",
           limit: 1,
         }),
       ]);
@@ -120,6 +117,7 @@ export default function UsersPage() {
       setStats({
         active: active.total || 0,
         inactive: inactive.total || 0,
+        admins: admins.total || 0,
       });
     } catch (err) {
       console.error("User statistics error:", err);
@@ -154,14 +152,9 @@ export default function UsersPage() {
 
       setSelectedUser(response);
     } catch (err) {
-      console.error(
-        "User details API error:",
-        err.response?.data || err
-      );
+      console.error("User details API error:", err.response?.data || err);
 
-      setDetailsError(
-        getErrorMessage(err, "Unable to load user details.")
-      );
+      setDetailsError(getErrorMessage(err, "Unable to load user details."));
     } finally {
       setDetailsLoading(false);
     }
@@ -203,10 +196,7 @@ export default function UsersPage() {
       setShowForm(false);
       setEditingUser(null);
 
-      await Promise.all([
-        fetchUsers(),
-        fetchStats(),
-      ]);
+      await Promise.all([fetchUsers(), fetchStats()]);
     } finally {
       setSaving(false);
     }
@@ -217,30 +207,20 @@ export default function UsersPage() {
   // =========================================
 
   const handleToggleStatus = async (user) => {
-    const action = user.is_active
-      ? "deactivate"
-      : "activate";
+    const action = user.is_active ? "deactivate" : "activate";
 
     const confirmed = window.confirm(
-      `Are you sure you want to ${action} ${user.name}?`
+      `Are you sure you want to ${action} ${user.name}?`,
     );
 
     if (!confirmed) return;
 
     try {
-      await usersService.updateUserStatus(
-        user.id,
-        !user.is_active
-      );
+      await usersService.updateUserStatus(user.id, !user.is_active);
 
-      await Promise.all([
-        fetchUsers(),
-        fetchStats(),
-      ]);
+      await Promise.all([fetchUsers(), fetchStats()]);
     } catch (err) {
-      window.alert(
-        getErrorMessage(err, "Unable to update user status.")
-      );
+      window.alert(getErrorMessage(err, "Unable to update user status."));
     }
   };
 
@@ -290,10 +270,7 @@ export default function UsersPage() {
     setRefreshing(true);
 
     try {
-      await Promise.all([
-        fetchUsers(),
-        fetchStats(),
-      ]);
+      await Promise.all([fetchUsers(), fetchStats()]);
     } finally {
       setRefreshing(false);
     }
@@ -303,10 +280,7 @@ export default function UsersPage() {
   // PAGINATION
   // =========================================
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(total / PAGE_SIZE)
-  );
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   // =========================================
   // RENDER
@@ -333,11 +307,7 @@ export default function UsersPage() {
               Refresh
             </Button>
 
-            <Button
-              type="button"
-              variant="primary"
-              onClick={openCreate}
-            >
+            <Button type="button" variant="primary" onClick={openCreate}>
               <UserPlus size={17} />
               Add User
             </Button>
@@ -367,13 +337,6 @@ export default function UsersPage() {
           value={stats.inactive}
           icon={UserX}
           iconColor="danger"
-        />
-
-        <KpiCard
-          title="Current Page"
-          value={`${page} / ${totalPages}`}
-          icon={Users}
-          iconColor="primary"
         />
       </div>
 
@@ -420,11 +383,7 @@ export default function UsersPage() {
         user={editingUser}
         saving={saving}
         onClose={closeForm}
-        onSubmit={
-          editingUser
-            ? handleUpdate
-            : handleCreate
-        }
+        onSubmit={editingUser ? handleUpdate : handleCreate}
       />
 
       {/* DETAILS LOADING */}
@@ -451,10 +410,7 @@ export default function UsersPage() {
             </p>
 
             <div className="mt-4 flex justify-end">
-              <Button
-                variant="primary"
-                onClick={() => setDetailsError("")}
-              >
+              <Button variant="primary" onClick={() => setDetailsError("")}>
                 Close
               </Button>
             </div>
@@ -464,10 +420,7 @@ export default function UsersPage() {
 
       {/* USER DETAILS MODAL */}
 
-      <UserDetailsModal
-        user={selectedUser}
-        onClose={closeDetails}
-      />
+      <UserDetailsModal user={selectedUser} onClose={closeDetails} />
     </div>
   );
 }

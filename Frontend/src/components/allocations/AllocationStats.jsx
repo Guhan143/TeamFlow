@@ -6,54 +6,38 @@ import {
   Archive,
 } from "lucide-react";
 
+import KpiCard from "../ui/KpiCard";
+
 const cards = [
   {
     key: "total",
-    label: "Total Allocations",
-    icon: Boxes,
+    title: "Total Allocations",
     description: "All allocation records",
+    icon: Boxes,
+    iconColor: "primary",
   },
   {
     key: "active",
-    label: "Active Allocations",
+    title: "Active Allocations",
+    description: "Currently active allocations",
     icon: CheckCircle2,
-    description: "Currently active",
+    iconColor: "success",
   },
   {
     key: "released",
-    label: "Released",
+    title: "Released",
+    description: "Previously released allocations",
     icon: Archive,
-    description: "Previously released",
+    iconColor: "danger",
   },
   {
     key: "members",
-    label: "Allocated Members",
-    icon: Users,
+    title: "Allocated Members",
     description: "Across active allocations",
+    icon: Users,
+    iconColor: "info",
   },
 ];
-
-const iconStyles = {
-  total: {
-    backgroundColor:
-      "color-mix(in srgb, var(--tf-primary) 12%, transparent)",
-    color: "var(--tf-primary)",
-  },
-  active: {
-    backgroundColor:
-      "color-mix(in srgb, var(--tf-success) 12%, transparent)",
-    color: "var(--tf-success)",
-  },
-  released: {
-    backgroundColor:
-      "color-mix(in srgb, var(--tf-danger) 10%, transparent)",
-    color: "var(--tf-danger)",
-  },
-  members: {
-    backgroundColor: "var(--tf-surface-secondary)",
-    color: "var(--tf-muted)",
-  },
-};
 
 export default function AllocationStats({ allocations = [] }) {
   const stats = {
@@ -81,46 +65,14 @@ export default function AllocationStats({ allocations = [] }) {
         const Icon = card.icon;
 
         return (
-          <div
+          <KpiCard
             key={card.key}
-            className="rounded-xl border p-5 shadow-sm transition-colors"
-            style={{
-              backgroundColor: "var(--tf-surface)",
-              borderColor: "var(--tf-border)",
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p
-                  className="text-sm font-medium"
-                  style={{ color: "var(--tf-muted)" }}
-                >
-                  {card.label}
-                </p>
-
-                <h2
-                  className="mt-2 text-3xl font-semibold"
-                  style={{ color: "var(--tf-text)" }}
-                >
-                  {stats[card.key]}
-                </h2>
-              </div>
-
-              <div
-                className="flex h-12 w-12 items-center justify-center rounded-xl"
-                style={iconStyles[card.key]}
-              >
-                <Icon size={23} />
-              </div>
-            </div>
-
-            <p
-              className="mt-3 text-xs"
-              style={{ color: "var(--tf-muted)" }}
-            >
-              {card.description}
-            </p>
-          </div>
+            title={card.title}
+            value={stats[card.key].toLocaleString("en-IN")}
+            description={card.description}
+            icon={Icon}
+            iconColor={card.iconColor}
+          />
         );
       })}
     </div>

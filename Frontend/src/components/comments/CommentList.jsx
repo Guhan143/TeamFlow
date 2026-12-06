@@ -16,7 +16,7 @@ export default function CommentList({
     <div className="space-y-4">
       {comments.map((comment) => (
         <CommentItem
-          key={comment.id}
+          key={comment.id || comment._id}
           comment={comment}
           currentUser={currentUser}
           onUpdate={onUpdate}

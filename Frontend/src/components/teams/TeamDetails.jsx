@@ -14,9 +14,131 @@ import {
 import Card from "../ui/Card";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
-import KpiCard from "../ui/KpiCard";
 import EmptyState from "../ui/EmptyState";
 import SectionHeader from "../ui/SectionHeader";
+
+/* ------------------------------------------------------------------ */
+/* SUMMARY CARD                                                        */
+/* ------------------------------------------------------------------ */
+
+const ICON_TONES = {
+  primary:
+    "bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]",
+  success:
+    "bg-[var(--tf-success)]/10 text-[var(--tf-success)]",
+  warning:
+    "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+};
+
+function StatCard({
+  title,
+  value,
+  icon: Icon,
+  tone = "primary",
+}) {
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm text-[var(--tf-muted)]">
+            {title}
+          </p>
+
+          <p className="mt-3 truncate text-3xl font-bold tracking-tight">
+            {value}
+          </p>
+        </div>
+
+        {Icon && (
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+              ICON_TONES[tone] || ICON_TONES.primary
+            }`}
+          >
+            <Icon size={20} />
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* SECTION WRAPPER                                                     */
+/* ------------------------------------------------------------------ */
+
+function Section({ children }) {
+  return (
+    <Card padding="p-5 sm:p-6">
+      {children}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* INFORMATION FIELD                                                   */
+/* ------------------------------------------------------------------ */
+
+function InfoField({ label, children }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-[var(--tf-muted)]">
+        {label}
+      </p>
+
+      <div className="mt-1.5 text-sm font-medium text-[var(--tf-text)]">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* PERSON CARD                                                         */
+/* ------------------------------------------------------------------ */
+
+function PersonCard({
+  person,
+  role,
+  icon: Icon,
+}) {
+  const name =
+    person?.full_name ||
+    person?.name ||
+    person?.username ||
+    "Not assigned";
+
+  return (
+    <div className="flex h-full items-center gap-4 rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] p-4 transition-colors hover:bg-[var(--tf-surface-secondary)]/50">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]">
+        <Icon size={20} />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-[var(--tf-text)]">
+          {name}
+        </p>
+
+        <p className="mt-0.5 text-xs text-[var(--tf-muted)]">
+          {role}
+        </p>
+
+        {person?.email && (
+          <p className="mt-1.5 flex items-center gap-1.5 truncate text-xs text-[var(--tf-muted)]">
+            <Mail size={12} className="shrink-0" />
+            <span className="truncate">
+              {person.email}
+            </span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* MAIN COMPONENT                                                      */
+/* ------------------------------------------------------------------ */
 
 export default function TeamDetails({
   team,
@@ -28,15 +150,39 @@ export default function TeamDetails({
 
   const manager = team.manager || {};
   const leader = team.team_leader || {};
-  const members = team.members || [];
-  const projects = team.projects || [];
+
+  const members = Array.isArray(team.members)
+    ? team.members
+    : [];
+
+  const projects = Array.isArray(team.projects)
+    ? team.projects
+    : [];
+
+  const memberCount =
+    members.length ||
+    team.member_ids?.length ||
+    0;
+
+  const hasLeader = Boolean(
+    leader.id ||
+    leader._id ||
+    team.team_leader_id
+  );
+
+  const isActive =
+    typeof team.is_active === "boolean"
+      ? team.is_active
+      : null;
 
   const formatDate = (date) => {
     if (!date) return "—";
 
     const parsedDate = new Date(date);
 
-    if (Number.isNaN(parsedDate.getTime())) return "—";
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "—";
+    }
 
     return parsedDate.toLocaleDateString("en-IN", {
       day: "2-digit",
@@ -45,69 +191,51 @@ export default function TeamDetails({
     });
   };
 
-  const getPersonName = (person) =>
-    person?.full_name ||
-    person?.name ||
-    person?.username ||
-    "Not assigned";
-
-  const PersonCard = ({ person, role, icon: Icon }) => (
-    <div className="flex items-center gap-3 rounded-xl border border-[var(--tf-border)] p-4">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]">
-        <Icon size={20} />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold">
-          {getPersonName(person)}
-        </p>
-
-        <p className="mt-0.5 text-xs text-[var(--tf-muted)]">
-          {role}
-        </p>
-
-        {person?.email && (
-          <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--tf-muted)]">
-            <Mail size={12} />
-            {person.email}
-          </p>
-        )}
-      </div>
-    </div>
-  );
+  /* TEAM SUMMARY */
 
   const summaryCards = [
     {
       title: "Team Members",
-      value: members.length || team.member_ids?.length || 0,
+      value: memberCount,
       icon: UsersRound,
-      iconColor: "primary",
+      tone: "primary",
     },
     {
       title: "Assigned Projects",
       value: projects.length,
       icon: FolderKanban,
-      iconColor: "primary",
+      tone: "primary",
     },
     {
       title: "Team Leader",
-      value: leader.id || leader._id || team.team_leader_id ? 1 : 0,
+      value: hasLeader ? 1 : 0,
       icon: UserCheck,
-      iconColor: "success",
+      tone: "success",
     },
     {
       title: "Team Status",
-      value: team.is_active ? "Active" : "Inactive",
+      value:
+        isActive === null
+          ? "Unknown"
+          : isActive
+            ? "Active"
+            : "Inactive",
       icon: ShieldCheck,
-      iconColor: team.is_active ? "success" : "warning",
+      tone:
+        isActive === null
+          ? "primary"
+          : isActive
+            ? "success"
+            : "warning",
     },
   ];
 
   return (
     <div className="space-y-6">
+
       {/* PAGE HEADER */}
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         <Button
           variant="ghost"
           size="sm"
@@ -118,30 +246,43 @@ export default function TeamDetails({
           Back to Teams
         </Button>
 
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-[var(--tf-primary)]/10 p-3 text-[var(--tf-primary)]">
-              <UsersRound size={24} />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]">
+              <UsersRound size={26} />
             </div>
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-2xl font-bold tracking-tight">
-                  {team.name}
+                <h1 className="truncate text-2xl font-bold tracking-tight text-[var(--tf-text)]">
+                  {team.name || "Untitled Team"}
                 </h1>
 
-                <Badge variant={team.is_active ? "success" : "warning"}>
-                  {team.is_active ? "Active" : "Inactive"}
+                <Badge
+                  variant={
+                    isActive === null
+                      ? "neutral"
+                      : isActive
+                        ? "success"
+                        : "warning"
+                  }
+                >
+                  {isActive === null
+                    ? "Unknown"
+                    : isActive
+                      ? "Active"
+                      : "Inactive"}
                 </Badge>
               </div>
 
               <p className="mt-1 text-sm text-[var(--tf-muted)]">
-                {team.description || "No team description available."}
+                {team.description ||
+                  "No team description available."}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
             <Button
               variant="outline"
               onClick={onManageMembers}
@@ -163,78 +304,64 @@ export default function TeamDetails({
 
       {/* TEAM SUMMARY */}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
         {summaryCards.map((item) => (
-          <KpiCard
+          <StatCard
             key={item.title}
             title={item.title}
             value={item.value}
             icon={item.icon}
-            iconColor={item.iconColor}
+            tone={item.tone}
           />
         ))}
       </div>
 
       {/* TEAM INFORMATION */}
 
-      <Card padding="md">
+      <Section>
         <SectionHeader
           title="Team Information"
           description="Basic information and team timeline."
           icon={UsersRound}
         />
 
-        <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div>
-            <p className="text-xs text-[var(--tf-muted)]">
-              Team Name
-            </p>
-            <p className="mt-1 text-sm font-medium">
-              {team.name || "—"}
-            </p>
-          </div>
+        <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
+          <InfoField label="Team Name">
+            {team.name || "—"}
+          </InfoField>
 
-          <div>
-            <p className="text-xs text-[var(--tf-muted)]">
-              Team ID
-            </p>
-            <p className="mt-1 break-all text-sm font-medium">
-              {team.id || team._id || "—"}
-            </p>
-          </div>
-
-          <div>
-            <p className="text-xs text-[var(--tf-muted)]">
-              Created Date
-            </p>
-            <p className="mt-1 flex items-center gap-2 text-sm font-medium">
-              <CalendarDays size={15} className="text-[var(--tf-muted)]" />
+          <InfoField label="Created Date">
+            <span className="flex items-center gap-2">
+              <CalendarDays
+                size={15}
+                className="shrink-0 text-[var(--tf-muted)]"
+              />
               {formatDate(team.created_at)}
-            </p>
-          </div>
+            </span>
+          </InfoField>
 
-          <div>
-            <p className="text-xs text-[var(--tf-muted)]">
-              Last Updated
-            </p>
-            <p className="mt-1 flex items-center gap-2 text-sm font-medium">
-              <CalendarDays size={15} className="text-[var(--tf-muted)]" />
+          <InfoField label="Last Updated">
+            <span className="flex items-center gap-2">
+              <CalendarDays
+                size={15}
+                className="shrink-0 text-[var(--tf-muted)]"
+              />
               {formatDate(team.updated_at)}
-            </p>
-          </div>
+            </span>
+          </InfoField>
         </div>
-      </Card>
+      </Section>
 
       {/* TEAM LEADERSHIP */}
 
-      <Card padding="md">
+      <Section>
         <SectionHeader
           title="Team Leadership"
           description="People responsible for managing and leading this team."
           icon={ShieldCheck}
         />
 
-        <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <PersonCard
             person={manager}
             role="Team Manager"
@@ -247,14 +374,16 @@ export default function TeamDetails({
             icon={UserCheck}
           />
         </div>
-      </Card>
+      </Section>
 
       {/* TEAM MEMBERS */}
 
-      <Card padding="md">
+      <Section>
         <SectionHeader
           title="Team Members"
-          description={`${members.length} assigned team members`}
+          description={`${memberCount} assigned team ${
+            memberCount === 1 ? "member" : "members"
+          }`}
           icon={UsersRound}
           action={
             <Button
@@ -268,18 +397,25 @@ export default function TeamDetails({
         />
 
         {members.length > 0 ? (
-          <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-            {members.map((member) => (
+          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+            {members.map((member, index) => (
               <PersonCard
-                key={member.id || member._id}
+                key={
+                  member.id ||
+                  member._id ||
+                  `member-${index}`
+                }
                 person={member}
-                role={member.designation || "Team Member"}
+                role={
+                  member.designation ||
+                  "Team Member"
+                }
                 icon={UserRound}
               />
             ))}
           </div>
         ) : (
-          <div className="mt-5">
+          <div className="mt-6">
             <EmptyState
               icon={UsersRound}
               title="No members assigned"
@@ -297,11 +433,11 @@ export default function TeamDetails({
             />
           </div>
         )}
-      </Card>
+      </Section>
 
       {/* ASSIGNED PROJECTS */}
 
-      <Card padding="md">
+      <Section>
         <SectionHeader
           title="Assigned Projects"
           description="Projects associated with this team."
@@ -309,24 +445,31 @@ export default function TeamDetails({
         />
 
         {projects.length > 0 ? (
-          <div className="mt-5 space-y-3">
-            {projects.map((project) => (
+          <div className="mt-6 space-y-3">
+            {projects.map((project, index) => (
               <div
-                key={project.id || project._id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tf-border)] p-4"
+                key={
+                  project.id ||
+                  project._id ||
+                  `project-${index}`
+                }
+                className="flex items-center justify-between gap-4 rounded-xl border border-[var(--tf-border)] p-4 transition-colors hover:bg-[var(--tf-surface-secondary)]/50"
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="rounded-lg bg-[var(--tf-primary)]/10 p-2 text-[var(--tf-primary)]">
+                <div className="flex min-w-0 items-center gap-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]">
                     <FolderKanban size={18} />
                   </div>
 
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">
+                    <p className="truncate text-sm font-semibold text-[var(--tf-text)]">
                       {project.name || "Untitled Project"}
                     </p>
 
-                    <p className="mt-1 text-xs capitalize text-[var(--tf-muted)]">
-                      {(project.status || "Status unavailable").replaceAll("_", " ")}
+                    <p className="mt-0.5 text-xs capitalize text-[var(--tf-muted)]">
+                      {(project.status || "Status unavailable").replaceAll(
+                        "_",
+                        " "
+                      )}
                     </p>
                   </div>
                 </div>
@@ -340,7 +483,7 @@ export default function TeamDetails({
             ))}
           </div>
         ) : (
-          <div className="mt-5">
+          <div className="mt-6">
             <EmptyState
               icon={FolderKanban}
               title="No projects assigned"
@@ -348,7 +491,8 @@ export default function TeamDetails({
             />
           </div>
         )}
-      </Card>
+      </Section>
+
     </div>
   );
 }

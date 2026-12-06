@@ -6,6 +6,8 @@ import {
   Users,
   LoaderCircle,
   AlertCircle,
+  CalendarDays,
+  Flag,
 } from "lucide-react";
 
 import projectService from "../../services/projectService";
@@ -21,14 +23,38 @@ const emptyForm = {
 };
 
 const fieldClass =
-  "mt-1 w-full rounded-lg border border-[var(--tf-border)] bg-[var(--tf-surface)] px-3 py-2.5 text-sm text-[var(--tf-text)] outline-none transition focus:border-[var(--tf-primary)]";
+  "mt-1 w-full rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] px-3.5 py-2.5 text-sm text-[var(--tf-text)] outline-none transition placeholder:text-[var(--tf-muted)] focus:border-[var(--tf-primary)] focus:ring-2 focus:ring-[var(--tf-primary)]/10 disabled:cursor-not-allowed disabled:opacity-60";
 
-const getId = (item) =>
-  String(item?.id || item?._id || item || "");
+const getId = (item) => {
+  if (item === null || item === undefined) return "";
+
+  if (typeof item === "string" || typeof item === "number") {
+    return String(item);
+  }
+
+  if (typeof item === "object") {
+    const value =
+      item.id ??
+      item._id ??
+      item.project_id ??
+      item.team_id ??
+      item.$oid;
+
+    return value ? getId(value) : "";
+  }
+
+  return "";
+};
 
 const getItems = (response) => {
   if (Array.isArray(response)) return response;
-  return response?.items || response?.data?.items || [];
+
+  return (
+    response?.items ||
+    response?.data?.items ||
+    response?.data ||
+    []
+  );
 };
 
 const getProjectName = (project) =>
@@ -50,7 +76,7 @@ const getProjectTeamIds = (project) => {
 
   if (!Array.isArray(assignedTeams)) return [];
 
-  return assignedTeams.map((team) => getId(team)).filter(Boolean);
+  return assignedTeams.map(getId).filter(Boolean);
 };
 
 const toLocalDateTime = (date) => {
@@ -67,11 +93,54 @@ const toLocalDateTime = (date) => {
     .slice(0, 16);
 };
 
+const getRelatedName = (related, collection, fallback) => {
+  // If the task contains an expanded object, use its name.
+  if (related && typeof related === "object") {
+    return (
+      related.name ||
+      related.title ||
+      related.project_name ||
+      related.team_name ||
+      fallback
+    );
+  }
+
+  // Otherwise resolve the stored ID against loaded records.
+  const relatedId = getId(related);
+
+  if (!relatedId) return fallback;
+
+  const match = collection.find(
+    (item) => getId(item) === relatedId
+  );
+
+  if (!match) return fallback;
+
+  return getProjectName(match) !== "Untitled project" &&
+    collection === projectsPlaceholder
+    ? getProjectName(match)
+    : getTeamName(match);
+};
+
+// Shared read-only information row.
+const InfoItem = ({ icon: Icon, label, value }) => (
+  <div className="min-w-0 rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] p-3">
+    <div className="flex items-center gap-2 text-xs font-medium text-[var(--tf-muted)]">
+      <Icon size={15} />
+      {label}
+    </div>
+
+    <p className="mt-2 break-words text-sm font-semibold text-[var(--tf-text)]">
+      {value || "Not available"}
+    </p>
+  </div>
+);
+
 export default function TaskFormModal({
   task,
   onClose,
   onSave,
-  saving,
+  saving = false,
 }) {
   const [form, setForm] = useState(emptyForm);
 
@@ -84,10 +153,8 @@ export default function TaskFormModal({
   const [loadError, setLoadError] = useState("");
   const [formError, setFormError] = useState("");
 
-  // Load projects and teams when creating a task.
+  // Load projects and teams for create and edit modes.
   useEffect(() => {
-    if (task) return;
-
     let cancelled = false;
 
     const loadProjectAndTeamData = async () => {
@@ -112,6 +179,7 @@ export default function TaskFormModal({
         if (cancelled) return;
 
         setProjects(getItems(projectResponse));
+
         setTeams(
           getItems(teamResponse).filter(
             (team) => team.is_active !== false
@@ -139,14 +207,14 @@ export default function TaskFormModal({
     return () => {
       cancelled = true;
     };
-  }, [task]);
+  }, []);
 
   // Initialize form for create/edit.
   useEffect(() => {
     if (task) {
       setForm({
-        project_id: task.project_id || "",
-        team_id: task.team_id || "",
+        project_id: getId(task.project_id || task.project),
+        team_id: getId(task.team_id || task.team),
         title: task.title || "",
         description: task.description || "",
         priority: task.priority || "medium",
@@ -160,8 +228,8 @@ export default function TaskFormModal({
   }, [task]);
 
   const update = (key, value) => {
-    setForm((prev) => ({
-      ...prev,
+    setForm((previous) => ({
+      ...previous,
       [key]: value,
     }));
 
@@ -189,9 +257,48 @@ export default function TaskFormModal({
     );
   }, [selectedProject, teams]);
 
+  // Resolve names in edit mode.
+  const projectName = useMemo(() => {
+    const relatedProject = task?.project;
+
+    if (
+      relatedProject &&
+      typeof relatedProject === "object"
+    ) {
+      return getProjectName(relatedProject);
+    }
+
+    const projectId = getId(task?.project_id || task?.project);
+
+    const match = projects.find(
+      (project) => getId(project) === projectId
+    );
+
+    return match ? getProjectName(match) : "Project unavailable";
+  }, [task, projects]);
+
+  const teamName = useMemo(() => {
+    const relatedTeam = task?.team;
+
+    if (
+      relatedTeam &&
+      typeof relatedTeam === "object"
+    ) {
+      return getTeamName(relatedTeam);
+    }
+
+    const teamId = getId(task?.team_id || task?.team);
+
+    const match = teams.find(
+      (team) => getId(team) === teamId
+    );
+
+    return match ? getTeamName(match) : "Team unavailable";
+  }, [task, teams]);
+
   const handleProjectChange = (projectId) => {
-    setForm((prev) => ({
-      ...prev,
+    setForm((previous) => ({
+      ...previous,
       project_id: projectId,
       team_id: "",
     }));
@@ -199,8 +306,8 @@ export default function TaskFormModal({
     setFormError("");
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const handleSubmit = (event) => {
+    event.preventDefault();
     setFormError("");
 
     if (!task && !form.project_id) {
@@ -213,8 +320,13 @@ export default function TaskFormModal({
       return;
     }
 
-    if (!form.title.trim() || form.title.trim().length < 3) {
-      setFormError("Task title must contain at least 3 characters.");
+    if (
+      !form.title.trim() ||
+      form.title.trim().length < 3
+    ) {
+      setFormError(
+        "Task title must contain at least 3 characters."
+      );
       return;
     }
 
@@ -251,55 +363,73 @@ export default function TaskFormModal({
     onSave(payload);
   };
 
+  const isLoading = loadingProjects || loadingTeams;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-      <div className="my-auto max-h-[95vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[var(--tf-border)] bg-[var(--tf-surface)] p-6 shadow-xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) {
+          onClose?.();
+        }
+      }}
+    >
+      <div className="my-auto max-h-[95vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[var(--tf-border)] bg-[var(--tf-surface)] shadow-2xl">
 
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xl font-bold text-[var(--tf-text)]">
-              {task ? "Edit task" : "Create task"}
-            </h2>
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--tf-border)] bg-[var(--tf-surface)] px-6 py-5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]">
+              <FolderKanban size={21} />
+            </div>
 
-            <p className="mt-1 text-sm text-[var(--tf-muted)]">
-              {task
-                ? "Update task information."
-                : "Create a task for your project team."}
-            </p>
+            <div>
+              <h2 className="text-lg font-bold text-[var(--tf-text)]">
+                {task ? "Edit Task" : "Create New Task"}
+              </h2>
+
+              <p className="mt-1 text-xs text-[var(--tf-muted)]">
+                {task
+                  ? "Update task information."
+                  : "Create a task for your project team."}
+              </p>
+            </div>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-[var(--tf-muted)] hover:bg-[var(--tf-surface-secondary)]"
+            disabled={saving}
+            aria-label="Close modal"
+            className="rounded-xl p-2 text-[var(--tf-muted)] transition hover:bg-[var(--tf-surface-secondary)] hover:text-[var(--tf-text)] disabled:opacity-50"
           >
             <X size={20} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-5 px-6 py-5"
+        >
           {/* Project and Team selection */}
           {!task && (
-            <>
-              {/* Project dropdown */}
-              <label className="block text-sm font-medium text-[var(--tf-text)]">
-                <span className="flex items-center gap-2">
+            <div className="space-y-4">
+              <div>
+                <label className="flex items-center gap-2 text-sm font-medium text-[var(--tf-text)]">
                   <FolderKanban
                     size={16}
                     className="text-[var(--tf-muted)]"
                   />
-                  Project *
-                </span>
+                  Project <span className="text-red-500">*</span>
+                </label>
 
                 <select
                   required
                   className={fieldClass}
                   value={form.project_id}
-                  disabled={loadingProjects || saving}
-                  onChange={(e) =>
-                    handleProjectChange(e.target.value)
+                  disabled={isLoading || saving}
+                  onChange={(event) =>
+                    handleProjectChange(event.target.value)
                   }
                 >
                   <option value="">
@@ -317,7 +447,7 @@ export default function TaskFormModal({
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
 
               {!loadingProjects &&
                 !loadError &&
@@ -327,15 +457,14 @@ export default function TaskFormModal({
                   </p>
                 )}
 
-              {/* Team dropdown */}
-              <label className="block text-sm font-medium text-[var(--tf-text)]">
-                <span className="flex items-center gap-2">
+              <div>
+                <label className="flex items-center gap-2 text-sm font-medium text-[var(--tf-text)]">
                   <Users
                     size={16}
                     className="text-[var(--tf-muted)]"
                   />
-                  Team *
-                </span>
+                  Team <span className="text-red-500">*</span>
+                </label>
 
                 <select
                   required
@@ -343,12 +472,11 @@ export default function TaskFormModal({
                   value={form.team_id}
                   disabled={
                     !form.project_id ||
-                    loadingTeams ||
-                    loadingProjects ||
+                    isLoading ||
                     saving
                   }
-                  onChange={(e) =>
-                    update("team_id", e.target.value)
+                  onChange={(event) =>
+                    update("team_id", event.target.value)
                   }
                 >
                   <option value="">
@@ -368,7 +496,7 @@ export default function TaskFormModal({
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
 
               {form.project_id &&
                 !loadingTeams &&
@@ -386,78 +514,98 @@ export default function TaskFormModal({
                     {availableTeams.length !== 1 ? "s" : ""} available.
                   </p>
                 )}
-            </>
+            </div>
           )}
 
-          {/* Edit mode project/team information */}
+          {/* Edit mode: show names instead of IDs */}
           {task && (
-            <div className="grid gap-3 rounded-lg bg-[var(--tf-surface-secondary)] p-3 sm:grid-cols-2">
-              <div>
-                <p className="text-xs text-[var(--tf-muted)]">
-                  Project ID
-                </p>
-                <p className="mt-1 break-all text-sm text-[var(--tf-text)]">
-                  {task.project_id}
-                </p>
-              </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <InfoItem
+                icon={FolderKanban}
+                label="Project"
+                value={projectName}
+              />
 
-              <div>
-                <p className="text-xs text-[var(--tf-muted)]">
-                  Team ID
-                </p>
-                <p className="mt-1 break-all text-sm text-[var(--tf-text)]">
-                  {task.team_id}
-                </p>
-              </div>
+              <InfoItem
+                icon={Users}
+                label="Assigned Team"
+                value={teamName}
+              />
             </div>
           )}
 
           {/* Task title */}
-          <label className="block text-sm font-medium text-[var(--tf-text)]">
-            Task title *
+          <div>
+            <label
+              htmlFor="task-title"
+              className="text-sm font-medium text-[var(--tf-text)]"
+            >
+              Task Title <span className="text-red-500">*</span>
+            </label>
 
             <input
+              id="task-title"
               required
               minLength={3}
               maxLength={150}
               className={fieldClass}
               value={form.title}
               disabled={saving}
-              onChange={(e) =>
-                update("title", e.target.value)
+              onChange={(event) =>
+                update("title", event.target.value)
               }
               placeholder="Enter task title"
             />
-          </label>
+          </div>
 
           {/* Description */}
-          <label className="block text-sm font-medium text-[var(--tf-text)]">
-            Description
+          <div>
+            <label
+              htmlFor="task-description"
+              className="text-sm font-medium text-[var(--tf-text)]"
+            >
+              Description
+            </label>
 
             <textarea
+              id="task-description"
               rows={4}
               maxLength={3000}
-              className={fieldClass}
+              className={`${fieldClass} resize-y`}
               value={form.description}
               disabled={saving}
-              onChange={(e) =>
-                update("description", e.target.value)
+              onChange={(event) =>
+                update("description", event.target.value)
               }
               placeholder="Describe the task..."
             />
-          </label>
+
+            <p className="mt-1 text-right text-xs text-[var(--tf-muted)]">
+              {form.description.length}/3000
+            </p>
+          </div>
 
           {/* Priority and Due date */}
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm font-medium text-[var(--tf-text)]">
-              Priority
+            <div>
+              <label
+                htmlFor="task-priority"
+                className="flex items-center gap-2 text-sm font-medium text-[var(--tf-text)]"
+              >
+                <Flag
+                  size={15}
+                  className="text-[var(--tf-muted)]"
+                />
+                Priority
+              </label>
 
               <select
+                id="task-priority"
                 className={fieldClass}
                 value={form.priority}
                 disabled={saving}
-                onChange={(e) =>
-                  update("priority", e.target.value)
+                onChange={(event) =>
+                  update("priority", event.target.value)
                 }
               >
                 <option value="low">Low</option>
@@ -465,48 +613,75 @@ export default function TaskFormModal({
                 <option value="high">High</option>
                 <option value="urgent">Urgent</option>
               </select>
-            </label>
+            </div>
 
-            <label className="block text-sm font-medium text-[var(--tf-text)]">
-              Due date *
+            <div>
+              <label
+                htmlFor="task-due-date"
+                className="flex items-center gap-2 text-sm font-medium text-[var(--tf-text)]"
+              >
+                <CalendarDays
+                  size={15}
+                  className="text-[var(--tf-muted)]"
+                />
+                Due Date <span className="text-red-500">*</span>
+              </label>
 
               <input
+                id="task-due-date"
                 required
                 type="datetime-local"
                 min={toLocalDateTime(new Date())}
                 className={fieldClass}
                 value={form.due_date}
                 disabled={saving}
-                onChange={(e) =>
-                  update("due_date", e.target.value)
+                onChange={(event) =>
+                  update("due_date", event.target.value)
                 }
               />
-            </label>
+            </div>
           </div>
 
-          {/* Loading error */}
+          {/* Loading state */}
+          {isLoading && (
+            <div className="flex items-center gap-2 rounded-xl bg-[var(--tf-surface-secondary)] p-3 text-sm text-[var(--tf-muted)]">
+              <LoaderCircle
+                size={16}
+                className="animate-spin"
+              />
+              Loading project and team information...
+            </div>
+          )}
+
+          {/* Load error */}
           {loadError && (
-            <div className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-sm text-red-500">
-              <AlertCircle size={17} className="mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-sm text-red-500">
+              <AlertCircle
+                size={17}
+                className="mt-0.5 shrink-0"
+              />
               <span>{loadError}</span>
             </div>
           )}
 
           {/* Form error */}
           {formError && (
-            <div className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-sm text-red-500">
-              <AlertCircle size={17} className="mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-sm text-red-500">
+              <AlertCircle
+                size={17}
+                className="mt-0.5 shrink-0"
+              />
               <span>{formError}</span>
             </div>
           )}
 
           {/* Footer */}
-          <div className="flex justify-end gap-3 border-t border-[var(--tf-border)] pt-4">
+          <div className="flex flex-col-reverse gap-3 border-t border-[var(--tf-border)] pt-5 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-lg border border-[var(--tf-border)] px-4 py-2 text-sm font-medium text-[var(--tf-text)] hover:bg-[var(--tf-surface-secondary)] disabled:opacity-50"
+              className="rounded-xl border border-[var(--tf-border)] px-5 py-2.5 text-sm font-medium text-[var(--tf-text)] transition hover:bg-[var(--tf-surface-secondary)] disabled:opacity-50"
             >
               Cancel
             </button>
@@ -515,21 +690,23 @@ export default function TaskFormModal({
               type="submit"
               disabled={
                 saving ||
-                loadingProjects ||
-                loadingTeams ||
+                (!task && isLoading) ||
                 Boolean(loadError)
               }
-              className="flex items-center gap-2 rounded-lg bg-[var(--tf-primary)] px-5 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-xl bg-[var(--tf-primary)] px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving && (
-                <LoaderCircle size={16} className="animate-spin" />
+                <LoaderCircle
+                  size={16}
+                  className="animate-spin"
+                />
               )}
 
               {saving
                 ? "Saving..."
                 : task
-                  ? "Save changes"
-                  : "Create task"}
+                  ? "Save Changes"
+                  : "Create Task"}
             </button>
           </div>
         </form>

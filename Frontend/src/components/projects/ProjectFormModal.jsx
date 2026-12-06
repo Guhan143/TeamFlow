@@ -8,14 +8,16 @@ import {
   Users,
   Flag,
   ChevronDown,
+  Code2,
+  UserRound,
 } from "lucide-react";
 
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 
-// =========================================
-// INITIAL FORM
-// =========================================
+/* ------------------------------------------------------------------ */
+/* INITIAL FORM                                                        */
+/* ------------------------------------------------------------------ */
 
 const initialForm = {
   name: "",
@@ -28,9 +30,9 @@ const initialForm = {
   priority: "medium",
 };
 
-// =========================================
-// HELPERS
-// =========================================
+/* ------------------------------------------------------------------ */
+/* HELPERS                                                             */
+/* ------------------------------------------------------------------ */
 
 const getId = (item) => {
   if (item === null || item === undefined) return "";
@@ -52,7 +54,9 @@ const getId = (item) => {
       return getId(value);
     }
 
-    return value ? String(value) : "";
+    return value !== null && value !== undefined
+      ? String(value)
+      : "";
   }
 
   return "";
@@ -61,11 +65,26 @@ const getId = (item) => {
 const normalizeIds = (items = []) => {
   if (!Array.isArray(items)) return [];
 
-  return [...new Set(items.map(getId).filter(Boolean))];
+  return [
+    ...new Set(
+      items
+        .map(getId)
+        .filter(Boolean)
+    ),
+  ];
 };
 
 const getDateInputValue = (date) => {
   if (!date) return "";
+
+  // Preserve an existing YYYY-MM-DD value without timezone conversion.
+  if (typeof date === "string") {
+    const dateMatch = date.match(/^\d{4}-\d{2}-\d{2}/);
+
+    if (dateMatch) {
+      return dateMatch[0];
+    }
+  }
 
   const parsed = new Date(date);
 
@@ -73,7 +92,12 @@ const getDateInputValue = (date) => {
     return "";
   }
 
-  return parsed.toISOString().slice(0, 10);
+  // Use local date components instead of UTC conversion.
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 };
 
 const getUserName = (user, fallback = "Unnamed User") =>
@@ -83,24 +107,83 @@ const getUserName = (user, fallback = "Unnamed User") =>
   user?.email ||
   fallback;
 
-// =========================================
-// SHARED FIELD STYLES
-// =========================================
+const getSkillLabel = (skill) => {
+  if (typeof skill === "string") {
+    return skill;
+  }
+
+  return (
+    skill?.name ||
+    skill?.title ||
+    skill?.skill_name ||
+    "Unnamed Skill"
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* SHARED FIELD STYLES                                                 */
+/* ------------------------------------------------------------------ */
 
 const selectClassName = `
   h-11 w-full appearance-none rounded-xl
   border border-[var(--tf-border)]
-  bg-[var(--tf-bg)]
+  bg-[var(--tf-surface)]
   px-4 pr-10 text-sm
   text-[var(--tf-text)]
   outline-none transition
   focus:border-[var(--tf-primary)]
+  focus:ring-2 focus:ring-[var(--tf-primary)]/10
   disabled:cursor-not-allowed disabled:opacity-50
 `;
 
-// =========================================
-// PROJECT FORM MODAL
-// =========================================
+const textareaClassName = `
+  w-full resize-y rounded-xl
+  border border-[var(--tf-border)]
+  bg-[var(--tf-surface)]
+  px-4 py-3 text-sm
+  text-[var(--tf-text)]
+  outline-none transition
+  placeholder:text-[var(--tf-muted)]
+  focus:border-[var(--tf-primary)]
+  focus:ring-2 focus:ring-[var(--tf-primary)]/10
+  disabled:cursor-not-allowed disabled:opacity-50
+`;
+
+/* ------------------------------------------------------------------ */
+/* FORM SECTION HEADER                                                 */
+/* ------------------------------------------------------------------ */
+
+function FormSectionHeader({
+  title,
+  description,
+  icon: Icon,
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      {Icon && (
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]">
+          <Icon size={18} />
+        </div>
+      )}
+
+      <div className="min-w-0">
+        <h3 className="text-sm font-semibold text-[var(--tf-text)]">
+          {title}
+        </h3>
+
+        {description && (
+          <p className="mt-1 text-xs leading-5 text-[var(--tf-muted)]">
+            {description}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* PROJECT FORM MODAL                                                  */
+/* ------------------------------------------------------------------ */
 
 const ProjectFormModal = ({
   isOpen,
@@ -121,9 +204,9 @@ const ProjectFormModal = ({
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
 
-  // =========================================
-  // INITIALIZE FORM
-  // =========================================
+  /* ---------------------------------------------------------------- */
+  /* INITIALIZE FORM                                                   */
+  /* ---------------------------------------------------------------- */
 
   useEffect(() => {
     if (!isOpen) return;
@@ -132,15 +215,22 @@ const ProjectFormModal = ({
       setForm({
         name: project.name || "",
         description: project.description || "",
-        manager_id: getId(project.manager_id || project.manager),
+
+        manager_id: getId(
+          project.manager_id || project.manager
+        ),
+
         team_ids: normalizeIds(project.team_ids),
+
         required_skills: normalizeIds(
           project.required_skills?.length
             ? project.required_skills
-            : project.required_skill_details || [],
+            : project.required_skill_details || []
         ),
+
         start_date: getDateInputValue(project.start_date),
         deadline: getDateInputValue(project.deadline),
+
         priority: project.priority || "medium",
       });
     } else {
@@ -153,9 +243,9 @@ const ProjectFormModal = ({
     setErrors({});
   }, [isOpen, project, isAdmin, currentUserId]);
 
-  // =========================================
-  // CLOSE HANDLER
-  // =========================================
+  /* ---------------------------------------------------------------- */
+  /* CLOSE HANDLER                                                     */
+  /* ---------------------------------------------------------------- */
 
   const handleClose = () => {
     if (loading) return;
@@ -165,9 +255,9 @@ const ProjectFormModal = ({
 
   if (!isOpen) return null;
 
-  // =========================================
-  // UPDATE FIELD
-  // =========================================
+  /* ---------------------------------------------------------------- */
+  /* UPDATE FIELD                                                      */
+  /* ---------------------------------------------------------------- */
 
   const updateField = (name, value) => {
     setForm((previous) => ({
@@ -182,9 +272,9 @@ const ProjectFormModal = ({
     }));
   };
 
-  // =========================================
-  // MANAGER CHANGE
-  // =========================================
+  /* ---------------------------------------------------------------- */
+  /* MANAGER CHANGE                                                    */
+  /* ---------------------------------------------------------------- */
 
   const handleManagerChange = (managerId) => {
     setForm((previous) => ({
@@ -200,9 +290,9 @@ const ProjectFormModal = ({
     }));
   };
 
-  // =========================================
-  // TOGGLE SELECTION
-  // =========================================
+  /* ---------------------------------------------------------------- */
+  /* TOGGLE SELECTION                                                  */
+  /* ---------------------------------------------------------------- */
 
   const toggleSelection = (field, id) => {
     if (!id || loading) return;
@@ -224,9 +314,9 @@ const ProjectFormModal = ({
     }));
   };
 
-  // =========================================
-  // VALIDATION
-  // =========================================
+  /* ---------------------------------------------------------------- */
+  /* VALIDATION                                                        */
+  /* ---------------------------------------------------------------- */
 
   const validate = () => {
     const nextErrors = {};
@@ -238,22 +328,29 @@ const ProjectFormModal = ({
     } else if (trimmedName.length < 3) {
       nextErrors.name =
         "Project name must contain at least 3 characters.";
+    } else if (trimmedName.length > 150) {
+      nextErrors.name =
+        "Project name cannot exceed 150 characters.";
     }
 
     if (isAdmin && !isEdit && !form.manager_id) {
-      nextErrors.manager_id = "Please select a project manager.";
+      nextErrors.manager_id =
+        "Please select a project manager.";
     }
 
     if (!isEdit && form.team_ids.length === 0) {
-      nextErrors.team_ids = "Select at least one team.";
+      nextErrors.team_ids =
+        "Select at least one team.";
     }
 
     if (!form.start_date) {
-      nextErrors.start_date = "Start date is required.";
+      nextErrors.start_date =
+        "Start date is required.";
     }
 
     if (!form.deadline) {
-      nextErrors.deadline = "Deadline is required.";
+      nextErrors.deadline =
+        "Deadline is required.";
     }
 
     if (
@@ -270,9 +367,9 @@ const ProjectFormModal = ({
     return Object.keys(nextErrors).length === 0;
   };
 
-  // =========================================
-  // SUBMIT
-  // =========================================
+  /* ---------------------------------------------------------------- */
+  /* SUBMIT                                                            */
+  /* ---------------------------------------------------------------- */
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -281,14 +378,21 @@ const ProjectFormModal = ({
 
     const payload = {
       name: form.name.trim(),
+
       description: form.description.trim() || null,
-      required_skills: normalizeIds(form.required_skills),
+
+      required_skills: normalizeIds(
+        form.required_skills
+      ),
+
       start_date: new Date(
-        `${form.start_date}T00:00:00.000Z`,
+        `${form.start_date}T00:00:00.000Z`
       ).toISOString(),
+
       deadline: new Date(
-        `${form.deadline}T23:59:59.000Z`,
+        `${form.deadline}T23:59:59.000Z`
       ).toISOString(),
+
       priority: form.priority,
     };
 
@@ -303,16 +407,19 @@ const ProjectFormModal = ({
     onSubmit?.(payload);
   };
 
-  // =========================================
-  // AVAILABLE TEAMS
-  // =========================================
+  /* ---------------------------------------------------------------- */
+  /* AVAILABLE TEAMS                                                   */
+  /* ---------------------------------------------------------------- */
 
   const availableTeams = teams.filter((team) => {
     const teamManagerId = getId(
-      team.manager_id || team.manager,
+      team.manager_id || team.manager
     );
 
-    if (!isAdmin && currentUser?.role === "team_manager") {
+    if (
+      !isAdmin &&
+      currentUser?.role === "team_manager"
+    ) {
       return teamManagerId === currentUserId;
     }
 
@@ -323,13 +430,13 @@ const ProjectFormModal = ({
     return false;
   });
 
-  // =========================================
-  // RENDER
-  // =========================================
+  /* ---------------------------------------------------------------- */
+  /* RENDER                                                            */
+  /* ---------------------------------------------------------------- */
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm sm:p-5"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           handleClose();
@@ -342,31 +449,35 @@ const ProjectFormModal = ({
         aria-labelledby="project-modal-title"
         className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--tf-border)] bg-[var(--tf-surface)] shadow-2xl"
       >
-        {/* MODAL HEADER */}
+        {/* -------------------------------------------------------- */}
+        {/* MODAL HEADER                                              */}
+        {/* -------------------------------------------------------- */}
 
-        <div className="flex items-center justify-between border-b border-[var(--tf-border)] px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-[var(--tf-primary)]/10 p-3">
-              <FolderKanban
-                size={22}
-                className="text-[var(--tf-primary)]"
-              />
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--tf-border)] px-5 py-4 sm:px-6">
+
+          <div className="flex min-w-0 items-center gap-3">
+
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]">
+              <FolderKanban size={22} />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <h2
                 id="project-modal-title"
                 className="text-lg font-bold text-[var(--tf-text)]"
               >
-                {isEdit ? "Edit Project" : "Create New Project"}
+                {isEdit
+                  ? "Edit Project"
+                  : "Create New Project"}
               </h2>
 
-              <p className="text-sm text-[var(--tf-muted)]">
+              <p className="mt-0.5 text-xs text-[var(--tf-muted)]">
                 {isEdit
                   ? "Update project information."
                   : "Enter the details to create a project."}
               </p>
             </div>
+
           </div>
 
           <Button
@@ -379,55 +490,51 @@ const ProjectFormModal = ({
           >
             <X size={20} />
           </Button>
+
         </div>
 
-        {/* FORM */}
+        {/* -------------------------------------------------------- */}
+        {/* FORM                                                      */}
+        {/* -------------------------------------------------------- */}
 
         <form
           id="project-form-modal"
           onSubmit={handleSubmit}
-          className="flex-1 space-y-6 overflow-y-auto p-6"
+          className="flex-1 space-y-7 overflow-y-auto p-5 sm:p-6"
         >
+
           {/* BASIC INFORMATION */}
 
-          <section className="space-y-4">
-            <div>
-              <h3 className="font-semibold text-[var(--tf-text)]">
-                Basic Information
-              </h3>
+          <section className="space-y-5">
 
-              <p className="mt-1 text-xs text-[var(--tf-muted)]">
-                Provide the project name and description.
-              </p>
-            </div>
+            <FormSectionHeader
+              title="Basic Information"
+              description="Provide the project name and description."
+              icon={FolderKanban}
+            />
 
-            {/* PROJECT NAME */}
-
-            <div>
-              <label className="mb-2 block text-sm font-medium text-[var(--tf-text)]">
-                Project Name *
-              </label>
+            <div className="space-y-2">
 
               <Input
+                id="project-name"
+                label="Project Name *"
                 value={form.name}
-                onChange={(value) => updateField("name", value)}
+                onChange={(event) =>
+                  updateField("name", event.target.value)
+                }
                 placeholder="Enter project name"
+                maxLength={150}
                 disabled={loading}
+                error={errors.name}
               />
 
-              {errors.name && (
-                <p className="mt-1 text-xs text-[var(--tf-danger)]">
-                  {errors.name}
-                </p>
-              )}
             </div>
 
-            {/* DESCRIPTION */}
+            <div className="space-y-2">
 
-            <div>
               <label
                 htmlFor="project-description"
-                className="mb-2 block text-sm font-medium text-[var(--tf-text)]"
+                className="block text-sm font-medium text-[var(--tf-text)]"
               >
                 Description
               </label>
@@ -436,32 +543,43 @@ const ProjectFormModal = ({
                 id="project-description"
                 value={form.description}
                 onChange={(event) =>
-                  updateField("description", event.target.value)
+                  updateField(
+                    "description",
+                    event.target.value
+                  )
                 }
                 placeholder="Describe the project objectives and scope..."
                 rows={4}
                 maxLength={2000}
                 disabled={loading}
-                className="w-full resize-y rounded-xl border border-[var(--tf-border)] bg-[var(--tf-bg)] px-4 py-3 text-sm text-[var(--tf-text)] outline-none transition placeholder:text-[var(--tf-muted)] focus:border-[var(--tf-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                className={textareaClassName}
               />
 
-              <p className="mt-1 text-right text-xs text-[var(--tf-muted)]">
-                {form.description.length}/2000
-              </p>
+              <div className="flex justify-end">
+                <p className="text-xs text-[var(--tf-muted)]">
+                  {form.description.length}/2000
+                </p>
+              </div>
+
             </div>
+
           </section>
 
           {/* PROJECT MANAGER */}
 
           {isAdmin && !isEdit && (
-            <section className="space-y-2">
-              <label className="flex items-center gap-2 text-sm font-medium text-[var(--tf-text)]">
-                <Users size={16} />
-                Project Manager *
-              </label>
+            <section className="space-y-3">
+
+              <FormSectionHeader
+                title="Project Manager"
+                description="Choose the manager responsible for this project."
+                icon={UserRound}
+              />
 
               <div className="relative">
+
                 <select
+                  id="project-manager"
                   value={form.manager_id}
                   onChange={(event) =>
                     handleManagerChange(event.target.value)
@@ -479,8 +597,14 @@ const ProjectFormModal = ({
                     if (!managerId) return null;
 
                     return (
-                      <option key={managerId} value={managerId}>
-                        {getUserName(manager, `Manager ${index + 1}`)}
+                      <option
+                        key={managerId}
+                        value={managerId}
+                      >
+                        {getUserName(
+                          manager,
+                          `Manager ${index + 1}`
+                        )}
                       </option>
                     );
                   })}
@@ -490,13 +614,21 @@ const ProjectFormModal = ({
                   size={16}
                   className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--tf-muted)]"
                 />
+
               </div>
+
+              {managers.length === 0 && (
+                <p className="text-xs text-[var(--tf-muted)]">
+                  No project managers available.
+                </p>
+              )}
 
               {errors.manager_id && (
                 <p className="text-xs text-[var(--tf-danger)]">
                   {errors.manager_id}
                 </p>
               )}
+
             </section>
           )}
 
@@ -504,30 +636,36 @@ const ProjectFormModal = ({
 
           {!isEdit && (
             <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <label className="flex items-center gap-2 text-sm font-medium text-[var(--tf-text)]">
-                  <Users size={16} />
-                  Assign Teams *
-                </label>
 
-                <span className="text-xs text-[var(--tf-muted)]">
+              <div className="flex items-center justify-between gap-3">
+
+                <FormSectionHeader
+                  title="Assign Teams"
+                  description="Select the teams that will work on this project."
+                  icon={Users}
+                />
+
+                <span className="shrink-0 rounded-full bg-[var(--tf-primary)]/10 px-3 py-1 text-xs font-semibold text-[var(--tf-primary)]">
                   {form.team_ids.length} selected
                 </span>
+
               </div>
 
-              <div className="max-h-52 space-y-2 overflow-y-auto rounded-xl border border-[var(--tf-border)] p-3">
+              <div className="max-h-60 space-y-1 overflow-y-auto rounded-xl border border-[var(--tf-border)] p-2">
+
                 {availableTeams.length > 0 ? (
                   availableTeams.map((team) => {
                     const id = getId(team);
 
                     if (!id) return null;
 
-                    const checked = form.team_ids.includes(id);
+                    const checked =
+                      form.team_ids.includes(id);
 
                     return (
                       <label
                         key={id}
-                        className="flex cursor-pointer items-center gap-3 rounded-lg p-3 transition hover:bg-[var(--tf-surface-secondary)]"
+                        className="flex cursor-pointer items-start gap-3 rounded-lg p-3 transition-colors hover:bg-[var(--tf-surface-secondary)]"
                       >
                         <input
                           type="checkbox"
@@ -536,10 +674,11 @@ const ProjectFormModal = ({
                             toggleSelection("team_ids", id)
                           }
                           disabled={loading}
-                          className="h-4 w-4 accent-[var(--tf-primary)]"
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--tf-primary)]"
                         />
 
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
+
                           <p className="text-sm font-medium text-[var(--tf-text)]">
                             {team.name || "Unnamed Team"}
                           </p>
@@ -547,17 +686,32 @@ const ProjectFormModal = ({
                           <p className="mt-1 text-xs text-[var(--tf-muted)]">
                             {team.description || "Team"}
                           </p>
+
                         </div>
                       </label>
                     );
                   })
                 ) : (
-                  <p className="p-3 text-sm text-[var(--tf-muted)]">
-                    {isAdmin && !form.manager_id
-                      ? "Select a project manager first."
-                      : "No available teams found."}
-                  </p>
+                  <div className="px-3 py-7 text-center">
+
+                    <Users
+                      size={25}
+                      className="mx-auto text-[var(--tf-muted)]"
+                    />
+
+                    <p className="mt-3 text-sm font-medium text-[var(--tf-text)]">
+                      No teams available
+                    </p>
+
+                    <p className="mt-1 text-xs text-[var(--tf-muted)]">
+                      {isAdmin && !form.manager_id
+                        ? "Select a project manager first to view their teams."
+                        : "There are no teams assigned to this manager."}
+                    </p>
+
+                  </div>
                 )}
+
               </div>
 
               {errors.team_ids && (
@@ -565,134 +719,139 @@ const ProjectFormModal = ({
                   {errors.team_ids}
                 </p>
               )}
+
             </section>
           )}
 
           {/* REQUIRED SKILLS */}
 
           <section className="space-y-3">
-            <div>
-              <h3 className="text-sm font-semibold text-[var(--tf-text)]">
-                Required Skills
-              </h3>
 
-              <p className="mt-1 text-xs text-[var(--tf-muted)]">
-                Select the skills required for this project.
-              </p>
-            </div>
+            <FormSectionHeader
+              title="Required Skills"
+              description="Select the skills required for this project."
+              icon={Code2}
+            />
 
-            <div className="flex flex-wrap gap-2">
-              {skills.map((skill) => {
-                const id = getId(skill);
+            {skills.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
 
-                if (!id) return null;
+                {skills.map((skill, index) => {
+                  const id = getId(skill);
 
-                const selected = form.required_skills.includes(id);
+                  if (!id) return null;
 
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    disabled={loading}
-                    onClick={() =>
-                      toggleSelection("required_skills", id)
-                    }
-                    aria-pressed={selected}
-                    className={`rounded-full border px-3 py-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                      selected
-                        ? "border-[var(--tf-primary)] bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]"
-                        : "border-[var(--tf-border)] text-[var(--tf-muted)] hover:border-[var(--tf-primary)]"
-                    }`}
-                  >
-                    {skill.name || skill.title || "Unnamed Skill"}
-                  </button>
-                );
-              })}
-            </div>
+                  const selected =
+                    form.required_skills.includes(id);
 
-            {skills.length === 0 && (
-              <p className="text-sm text-[var(--tf-muted)]">
+                  return (
+                    <button
+                      key={id || `skill-${index}`}
+                      type="button"
+                      disabled={loading}
+                      onClick={() =>
+                        toggleSelection(
+                          "required_skills",
+                          id
+                        )
+                      }
+                      aria-pressed={selected}
+                      className={`
+                        rounded-full border px-3.5 py-2
+                        text-xs font-medium transition
+                        disabled:cursor-not-allowed disabled:opacity-50
+                        ${
+                          selected
+                            ? "border-[var(--tf-primary)] bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]"
+                            : "border-[var(--tf-border)] bg-[var(--tf-surface)] text-[var(--tf-muted)] hover:border-[var(--tf-primary)] hover:text-[var(--tf-primary)]"
+                        }
+                      `}
+                    >
+                      {getSkillLabel(skill)}
+                    </button>
+                  );
+                })}
+
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-[var(--tf-border)] px-4 py-5 text-center text-sm text-[var(--tf-muted)]">
                 No skills available.
               </p>
             )}
+
+            <p className="text-xs text-[var(--tf-muted)]">
+              {form.required_skills.length} skills selected
+            </p>
+
           </section>
 
           {/* PROJECT TIMELINE */}
 
           <section className="space-y-4">
-            <div>
-              <h3 className="flex items-center gap-2 font-semibold text-[var(--tf-text)]">
-                <CalendarDays size={18} />
-                Project Timeline
-              </h3>
 
-              <p className="mt-1 text-xs text-[var(--tf-muted)]">
-                Set the project start date and deadline.
-              </p>
-            </div>
+            <FormSectionHeader
+              title="Project Timeline"
+              description="Set the project start date and deadline."
+              icon={CalendarDays}
+            />
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {/* START DATE */}
 
-              <div>
-                <label className="mb-2 block text-sm font-medium text-[var(--tf-text)]">
-                  Start Date *
-                </label>
+              <Input
+                id="project-start-date"
+                label="Start Date *"
+                type="date"
+                value={form.start_date}
+                onChange={(event) =>
+                  updateField(
+                    "start_date",
+                    event.target.value
+                  )
+                }
+                disabled={loading}
+                error={errors.start_date}
+              />
 
-                <Input
-                  type="date"
-                  value={form.start_date}
-                  onChange={(value) =>
-                    updateField("start_date", value)
-                  }
-                  disabled={loading}
-                />
+              <Input
+                id="project-deadline"
+                label="Deadline *"
+                type="date"
+                min={form.start_date || undefined}
+                value={form.deadline}
+                onChange={(event) =>
+                  updateField(
+                    "deadline",
+                    event.target.value
+                  )
+                }
+                disabled={loading}
+                error={errors.deadline}
+              />
 
-                {errors.start_date && (
-                  <p className="mt-1 text-xs text-[var(--tf-danger)]">
-                    {errors.start_date}
-                  </p>
-                )}
-              </div>
-
-              {/* DEADLINE */}
-
-              <div>
-                <label className="mb-2 block text-sm font-medium text-[var(--tf-text)]">
-                  Deadline *
-                </label>
-
-                <Input
-                  type="date"
-                  value={form.deadline}
-                  onChange={(value) =>
-                    updateField("deadline", value)
-                  }
-                  disabled={loading}
-                />
-
-                {errors.deadline && (
-                  <p className="mt-1 text-xs text-[var(--tf-danger)]">
-                    {errors.deadline}
-                  </p>
-                )}
-              </div>
             </div>
+
           </section>
 
           {/* PRIORITY */}
 
-          <section className="space-y-2">
-            <label className="flex items-center gap-2 text-sm font-medium text-[var(--tf-text)]">
-              <Flag size={16} />
-              Priority
-            </label>
+          <section className="space-y-3">
+
+            <FormSectionHeader
+              title="Project Priority"
+              description="Choose the importance level of this project."
+              icon={Flag}
+            />
 
             <div className="relative">
+
               <select
+                id="project-priority"
                 value={form.priority}
                 onChange={(event) =>
-                  updateField("priority", event.target.value)
+                  updateField(
+                    "priority",
+                    event.target.value
+                  )
                 }
                 disabled={loading}
                 className={selectClassName}
@@ -707,13 +866,19 @@ const ProjectFormModal = ({
                 size={16}
                 className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--tf-muted)]"
               />
+
             </div>
+
           </section>
+
         </form>
 
-        {/* MODAL FOOTER */}
+        {/* -------------------------------------------------------- */}
+        {/* MODAL FOOTER                                              */}
+        {/* -------------------------------------------------------- */}
 
-        <div className="flex flex-col-reverse gap-3 border-t border-[var(--tf-border)] px-6 py-4 sm:flex-row sm:justify-end">
+        <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-[var(--tf-border)] bg-[var(--tf-surface)] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+
           <Button
             type="button"
             variant="outline"
@@ -732,7 +897,9 @@ const ProjectFormModal = ({
           >
             {isEdit ? "Save Changes" : "Create Project"}
           </Button>
+
         </div>
+
       </div>
     </div>
   );

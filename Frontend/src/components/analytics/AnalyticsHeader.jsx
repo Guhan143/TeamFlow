@@ -1,4 +1,6 @@
-import { RefreshCw } from "lucide-react";
+
+import { RefreshCw, ChartNoAxesCombined } from "lucide-react";
+import Button from "../ui/Button";
 
 const roleLabels = {
   admin: "Administrator",
@@ -13,30 +15,39 @@ export default function AnalyticsHeader({
   refreshing = false,
 }) {
   return (
-    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-      <div>
-        <p className="text-sm font-medium text-[var(--tf-primary)]">
-          {roleLabels[role] || "Workspace"}
-        </p>
+    <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-start gap-3">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]">
+          <ChartNoAxesCombined size={23} />
+        </div>
 
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--tf-text)]">
-          Analytics
-        </h1>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--tf-primary)]">
+            {roleLabels[role] || "Workspace"}
+          </p>
 
-        <p className="mt-1 text-sm text-[var(--tf-muted)]">
-          Track task progress, project performance and team productivity.
-        </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--tf-text)] sm:text-3xl">
+            Analytics
+          </h1>
+
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-[var(--tf-muted)]">
+            Track task progress, project performance and team productivity.
+          </p>
+        </div>
       </div>
 
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="md"
         onClick={onRefresh}
         disabled={refreshing}
-        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] px-4 py-2.5 text-sm font-medium text-[var(--tf-text)] transition hover:bg-[var(--tf-surface-secondary)] disabled:cursor-not-allowed disabled:opacity-60"
+        loading={refreshing}
+        className="shrink-0"
       >
-        <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
+        {!refreshing && <RefreshCw size={16} />}
         Refresh
-      </button>
+      </Button>
     </div>
   );
 }

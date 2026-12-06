@@ -59,29 +59,17 @@ def validate_object_id(value: str, field_name: str) -> ObjectId:
 # Serialize Resource Request
 # -----------------------------------------
 
-def serialize_resource_request(
-    request: dict
-) -> dict[str, Any]:
-
+def serialize_resource_request(request: dict) -> dict[str, Any]:
+    request = dict(request)
     request["id"] = str(request.pop("_id"))
-    for field in [
-        "project_id",
-        "requested_by",
-        "manager_id",
-        "reviewed_by"
-    ]:
-        value = request.get(field)
 
+    for field in ["project_id", "requested_by", "manager_id", "reviewed_by"]:
+        value = request.get(field)
         if isinstance(value, ObjectId):
             request[field] = str(value)
 
-    request["skill_ids"] = [
-        str(skill_id)
-        for skill_id in request.get("skill_ids", [])
-    ]
-
+    request["skill_ids"] = [str(s) for s in request.get("skill_ids", [])]
     return request
-
 
 # -----------------------------------------
 # Validate Requested Skills

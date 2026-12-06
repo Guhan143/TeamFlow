@@ -9,14 +9,11 @@ import {
 import { cn } from "../../../lib/utils";
 
 function getPageNumbers(currentPage, totalPages) {
-  const pages = [];
-
   if (totalPages <= 5) {
-    for (let i = 1; i <= totalPages; i++) {
-      pages.push(i);
-    }
-
-    return pages;
+    return Array.from(
+      { length: totalPages },
+      (_, index) => index + 1,
+    );
   }
 
   if (currentPage <= 3) {
@@ -60,11 +57,13 @@ function PageButton({
       aria-label={ariaLabel}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-9 min-w-9 items-center justify-center rounded-lg border px-2.5 text-sm font-medium transition",
+        "flex h-9 min-w-9 items-center justify-center rounded-lg border px-2.5",
+        "text-sm font-semibold transition-all duration-200",
+        "hover:-translate-y-0.5 active:translate-y-0 active:scale-95",
         active
-          ? "border-[var(--tf-primary)] bg-[var(--tf-primary)] text-white"
-          : "border-[var(--tf-border)] bg-[var(--tf-surface)] text-[var(--tf-text)] hover:bg-[var(--tf-surface-secondary)]",
-        disabled && "cursor-not-allowed opacity-40"
+          ? "border-[var(--tf-primary)] bg-[var(--tf-primary)] text-white shadow-sm"
+          : "border-[var(--tf-border)] bg-[var(--tf-surface)] text-[var(--tf-text)] hover:border-[var(--tf-primary)]/40 hover:bg-[var(--tf-primary)]/5",
+        disabled && "pointer-events-none opacity-40",
       )}
     >
       {children}
@@ -77,17 +76,21 @@ export default function Pagination({
   totalPages = 1,
   onPageChange,
 }) {
-  const safeTotalPages = Math.max(1, totalPages);
+  const safeTotalPages = Math.max(
+    1,
+    Number(totalPages) || 1,
+  );
+
   const safeCurrentPage = Math.min(
-    Math.max(1, currentPage),
-    safeTotalPages
+    Math.max(1, Number(currentPage) || 1),
+    safeTotalPages,
   );
 
   if (safeTotalPages <= 1) return null;
 
   const pages = getPageNumbers(
     safeCurrentPage,
-    safeTotalPages
+    safeTotalPages,
   );
 
   return (
@@ -97,11 +100,11 @@ export default function Pagination({
     >
       <p className="text-xs text-[var(--tf-muted)]">
         Page{" "}
-        <span className="font-semibold text-[var(--tf-text)]">
+        <span className="font-bold text-[var(--tf-text)]">
           {safeCurrentPage}
         </span>{" "}
         of{" "}
-        <span className="font-semibold text-[var(--tf-text)]">
+        <span className="font-bold text-[var(--tf-text)]">
           {safeTotalPages}
         </span>
       </p>

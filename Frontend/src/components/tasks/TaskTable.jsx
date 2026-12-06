@@ -1,3 +1,4 @@
+
 import {
   Eye,
   Pencil,
@@ -6,51 +7,236 @@ import {
   Activity,
   Send,
   CheckCircle2,
+  CalendarDays,
+  ClipboardList,
+  AlertCircle,
 } from "lucide-react";
 
-const statusLabels = {
-  todo: "To Do",
-  in_progress: "In Progress",
-  review: "In Review",
-  changes_requested: "Changes Requested",
-  completed: "Completed",
-  cancelled: "Cancelled",
+import DataTable from "../ui/DataTable/DataTable";
+import Badge from "../ui/Badge";
+import Button from "../ui/Button";
+import ProgressBar from "../ui/ProgressBar";
+
+const statusConfig = {
+  todo: {
+    label: "To Do",
+    variant: "neutral",
+  },
+  in_progress: {
+    label: "In Progress",
+    variant: "info",
+  },
+  review: {
+    label: "In Review",
+    variant: "warning",
+  },
+  changes_requested: {
+    label: "Changes Requested",
+    variant: "warning",
+  },
+  completed: {
+    label: "Completed",
+    variant: "success",
+  },
+  cancelled: {
+    label: "Cancelled",
+    variant: "danger",
+  },
 };
 
-const statusStyles = {
-  todo: "bg-slate-500/10 text-slate-500",
-  in_progress: "bg-sky-500/10 text-sky-500",
-  review: "bg-amber-500/10 text-amber-600",
-  changes_requested: "bg-orange-500/10 text-orange-500",
-  completed: "bg-emerald-500/10 text-emerald-500",
-  cancelled: "bg-red-500/10 text-red-500",
+const priorityConfig = {
+  low: {
+    label: "Low",
+    variant: "neutral",
+  },
+  medium: {
+    label: "Medium",
+    variant: "info",
+  },
+  high: {
+    label: "High",
+    variant: "warning",
+  },
+  urgent: {
+    label: "Urgent",
+    variant: "danger",
+  },
 };
 
-const priorityStyles = {
-  low: "text-slate-500",
-  medium: "text-sky-500",
-  high: "text-orange-500",
-  urgent: "text-red-500",
-};
+function StatusBadge({ status }) {
+  const config = statusConfig[status];
 
-function ActionButton({ title, onClick, children, danger = false }) {
+  return (
+    <Badge variant={config?.variant || "neutral"}>
+      {config?.label || status || "Unknown"}
+    </Badge>
+  );
+}
+
+function PriorityBadge({ priority }) {
+  const config = priorityConfig[priority];
+
+  return (
+    <Badge variant={config?.variant || "neutral"}>
+      {config?.label || priority || "Not set"}
+    </Badge>
+  );
+}
+
+function TaskDetails({ task, onView }) {
   return (
     <button
       type="button"
-      title={title}
-      onClick={onClick}
-      className={`rounded-lg p-2 transition hover:bg-[var(--tf-surface-secondary)] ${
-        danger ? "text-red-500" : "text-[var(--tf-muted)]"
-      }`}
+      onClick={() => onView(task)}
+      className="block max-w-[280px] rounded-md text-left transition-colors hover:text-[var(--tf-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tf-primary)]"
     >
-      {children}
+      <p className="truncate text-sm font-semibold text-[var(--tf-text)]">
+        {task.title || "Untitled task"}
+      </p>
+
+      <p className="mt-1 truncate text-xs text-[var(--tf-muted)]">
+        {task.description || "No description provided"}
+      </p>
     </button>
   );
 }
 
-export default function TaskTable({
-  tasks = [],
-  loading,
+function DueDate({ date, status }) {
+  if (!date) {
+    return (
+      <span className="text-xs text-[var(--tf-muted)]">
+        No due date
+      </span>
+    );
+  }
+
+  const dueDate = new Date(date);
+
+  if (Number.isNaN(dueDate.getTime())) {
+    return (
+      <span className="text-xs text-[var(--tf-muted)]">
+        Invalid date
+      </span>
+    );
+  }
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const isOverdue =
+    dueDate < today &&
+    !["completed", "cancelled"].includes(status);
+
+  return (
+    <div
+      className={`inline-flex items-center gap-2 whitespace-nowrap text-xs ${
+        isOverdue
+          ? "font-semibold text-[var(--tf-danger)]"
+          : "text-[var(--tf-muted)]"
+      }`}
+    >
+      {isOverdue ? (
+        <AlertCircle size={14} />
+      ) : (
+        <CalendarDays size={14} />
+      )}
+
+      <span>
+        {dueDate.toLocaleDateString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })}
+      </span>
+
+      {isOverdue && (
+        <Badge variant="danger" className="text-[10px]">
+          Overdue
+        </Badge>
+      )}
+    </div>
+  );
+}
+
+function AssignedMembers({ task }) {
+  const count = task.assigned_member_ids?.length || 0;
+
+  return (
+    <div className="inline-flex items-center gap-2 whitespace-nowrap">
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--tf-surface-secondary)] text-[var(--tf-muted)]">
+        <Users size={15} />
+      </div>
+
+      <div>
+        <p className="text-sm font-semibold text-[var(--tf-text)]">
+          {count}
+        </p>
+
+        <p className="text-[10px] text-[var(--tf-muted)]">
+          {count === 1 ? "Member" : "Members"}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function TaskProgress({ progress = 0 }) {
+  const value = Math.min(
+    100,
+    Math.max(0, Number(progress) || 0),
+  );
+
+  const color =
+    value >= 100 ? "success" : "primary";
+
+  return (
+    <div className="w-32">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-xs font-semibold text-[var(--tf-text)]">
+          {value}%
+        </span>
+
+        <span className="text-[10px] text-[var(--tf-muted)]">
+          Complete
+        </span>
+      </div>
+
+      <ProgressBar
+        value={value}
+        color={color}
+        height="h-1.5"
+      />
+    </div>
+  );
+}
+
+function ActionButton({
+  title,
+  onClick,
+  children,
+  danger = false,
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      className={`h-8 w-8 !p-0 ${
+        danger
+          ? "text-[var(--tf-danger)] hover:bg-[var(--tf-danger)]/10"
+          : "text-[var(--tf-muted)] hover:text-[var(--tf-primary)]"
+      }`}
+    >
+      {children}
+    </Button>
+  );
+}
+
+function TaskActions({
+  task,
   permissions,
   onView,
   onEdit,
@@ -60,170 +246,179 @@ export default function TaskTable({
   onReview,
   onDelete,
 }) {
-  if (loading) {
-    return (
-      <div className="rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] p-8 text-center text-[var(--tf-muted)]">
-        Loading tasks...
-      </div>
-    );
-  }
+  const canChangeProgress =
+    permissions.canUpdateProgress &&
+    task.status !== "review" &&
+    !["completed", "cancelled"].includes(task.status);
 
-  if (!tasks.length) {
-    return (
-      <div className="rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] p-10 text-center">
-        <p className="font-semibold text-[var(--tf-text)]">No tasks found</p>
-        <p className="mt-1 text-sm text-[var(--tf-muted)]">
-          Try changing your filters or create a new task.
-        </p>
-      </div>
-    );
-  }
+  const canSubmit =
+    permissions.canSubmit &&
+    task.status !== "review" &&
+    !["completed", "cancelled"].includes(task.status);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)]">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[1050px] text-left text-sm">
-          <thead className="bg-[var(--tf-surface-secondary)] text-xs uppercase text-[var(--tf-muted)]">
-            <tr>
-              <th className="px-5 py-4">Task</th>
-              <th className="px-5 py-4">Priority</th>
-              <th className="px-5 py-4">Status</th>
-              <th className="px-5 py-4">Progress</th>
-              <th className="px-5 py-4">Due date</th>
-              <th className="px-5 py-4">Assigned</th>
-              <th className="px-5 py-4 text-right">Actions</th>
-            </tr>
-          </thead>
+    <div className="flex items-center justify-end gap-1">
+      <ActionButton
+        title="View task"
+        onClick={() => onView(task)}
+      >
+        <Eye size={16} />
+      </ActionButton>
 
-          <tbody className="divide-y divide-[var(--tf-border)]">
-            {tasks.map((task) => (
-              <tr
-                key={task.id}
-                className="hover:bg-[var(--tf-surface-secondary)]/50"
-              >
-                <td className="px-5 py-4">
-                  <p className="font-semibold text-[var(--tf-text)]">
-                    {task.title}
-                  </p>
-                  <p className="mt-1 max-w-xs truncate text-xs text-[var(--tf-muted)]">
-                    {task.description || "No description"}
-                  </p>
-                </td>
+      {permissions.canEdit && (
+        <ActionButton
+          title="Edit task"
+          onClick={() => onEdit(task)}
+        >
+          <Pencil size={16} />
+        </ActionButton>
+      )}
 
-                <td className="px-5 py-4">
-                  <span
-                    className={`font-semibold capitalize ${priorityStyles[task.priority] || ""}`}
-                  >
-                    {task.priority}
-                  </span>
-                </td>
+      {permissions.canAssign && (
+        <ActionButton
+          title="Assign members"
+          onClick={() => onAssign(task)}
+        >
+          <Users size={16} />
+        </ActionButton>
+      )}
 
-                <td className="px-5 py-4">
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyles[task.status] || ""}`}
-                  >
-                    {statusLabels[task.status] || task.status}
-                  </span>
-                </td>
+      {canChangeProgress && (
+        <ActionButton
+          title="Update progress"
+          onClick={() => onProgress(task)}
+        >
+          <Activity size={16} />
+        </ActionButton>
+      )}
 
-                <td className="px-5 py-4">
-                  <div className="flex items-center gap-2">
-                    <div className="h-2 w-24 overflow-hidden rounded-full bg-[var(--tf-surface-secondary)]">
-                      <div
-                        className="h-full rounded-full bg-[var(--tf-primary)]"
-                        style={{ width: `${task.progress || 0}%` }}
-                      />
-                    </div>
-                    <span className="text-xs text-[var(--tf-muted)]">
-                      {task.progress || 0}%
-                    </span>
-                  </div>
-                </td>
+      {canSubmit && (
+        <ActionButton
+          title="Submit task"
+          onClick={() => onSubmit(task)}
+        >
+          <Send size={16} />
+        </ActionButton>
+      )}
 
-                <td className="px-5 py-4 text-[var(--tf-muted)]">
-                  {task.due_date
-                    ? new Date(task.due_date).toLocaleDateString("en-IN")
-                    : "—"}
-                </td>
+      {permissions.canReview && task.status === "review" && (
+        <ActionButton
+          title="Review submission"
+          onClick={() => onReview(task)}
+        >
+          <CheckCircle2 size={16} />
+        </ActionButton>
+      )}
 
-                <td className="px-5 py-4 text-[var(--tf-muted)]">
-                  {task.assigned_member_ids?.length || 0} member(s)
-                </td>
-
-                <td className="px-5 py-4">
-                  <div className="flex justify-end gap-1">
-                    <ActionButton
-                      title="View task"
-                      onClick={() => onView(task)}
-                    >
-                      <Eye size={17} />
-                    </ActionButton>
-
-                    {permissions.canEdit && (
-                      <ActionButton
-                        title="Edit task"
-                        onClick={() => onEdit(task)}
-                      >
-                        <Pencil size={17} />
-                      </ActionButton>
-                    )}
-
-                    {permissions.canAssign && (
-                      <ActionButton
-                        title="Assign members"
-                        onClick={() => onAssign(task)}
-                      >
-                        <Users size={17} />
-                      </ActionButton>
-                    )}
-
-                    {permissions.canUpdateProgress &&
-                      task.status !== "review" &&
-                      !["completed", "cancelled"].includes(task.status) && (
-                        <ActionButton
-                          title="Update progress"
-                          onClick={() => onProgress(task)}
-                        >
-                          <Activity size={17} />
-                        </ActionButton>
-                      )}
-
-                    {permissions.canSubmit &&
-                      task.status !== "review" &&
-                      !["completed", "cancelled"].includes(task.status) && (
-                        <ActionButton
-                          title="Submit task"
-                          onClick={() => onSubmit(task)}
-                        >
-                          <Send size={17} />
-                        </ActionButton>
-                      )}
-
-                    {permissions.canReview && task.status === "review" && (
-                      <ActionButton
-                        title="Review submission"
-                        onClick={() => onReview(task)}
-                      >
-                        <CheckCircle2 size={17} />
-                      </ActionButton>
-                    )}
-
-                    {permissions.canDelete && task.status !== "review" && (
-                      <ActionButton
-                        title="Delete task"
-                        danger
-                        onClick={() => onDelete(task)}
-                      >
-                        <Trash2 size={17} />
-                      </ActionButton>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {permissions.canDelete && task.status !== "review" && (
+        <ActionButton
+          title="Delete task"
+          danger
+          onClick={() => onDelete(task)}
+        >
+          <Trash2 size={16} />
+        </ActionButton>
+      )}
     </div>
+  );
+}
+
+export default function TaskTable({
+  tasks = [],
+  loading = false,
+  error = "",
+  permissions = {},
+  onView,
+  onEdit,
+  onAssign,
+  onProgress,
+  onSubmit,
+  onReview,
+  onDelete,
+  onRetry,
+}) {
+  const columns = [
+    {
+      key: "task",
+      header: "Task Details",
+      accessor: (task) => task.title,
+      render: (_, task) => (
+        <TaskDetails task={task} onView={onView} />
+      ),
+    },
+    {
+      key: "priority",
+      header: "Priority",
+      accessor: (task) => task.priority,
+      render: (priority) => (
+        <PriorityBadge priority={priority} />
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      accessor: (task) => task.status,
+      render: (status) => (
+        <StatusBadge status={status} />
+      ),
+    },
+    {
+      key: "progress",
+      header: "Progress",
+      accessor: (task) => task.progress,
+      render: (progress) => (
+        <TaskProgress progress={progress} />
+      ),
+    },
+    {
+      key: "due_date",
+      header: "Due Date",
+      accessor: (task) => task.due_date,
+      render: (date, task) => (
+        <DueDate date={date} status={task.status} />
+      ),
+    },
+    {
+      key: "assigned",
+      header: "Assigned",
+      accessor: (task) => task.assigned_member_ids,
+      render: (_, task) => (
+        <AssignedMembers task={task} />
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      headerClassName: "text-right",
+      className: "text-right",
+      render: (_, task) => (
+        <TaskActions
+          task={task}
+          permissions={permissions}
+          onView={onView}
+          onEdit={onEdit}
+          onAssign={onAssign}
+          onProgress={onProgress}
+          onSubmit={onSubmit}
+          onReview={onReview}
+          onDelete={onDelete}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <DataTable
+      columns={columns}
+      data={tasks}
+      loading={loading}
+      error={error}
+      onRetry={onRetry}
+      getRowId={(task) => task.id}
+      minWidth="1050px"
+      emptyTitle="No tasks found"
+      emptyDescription="There are no tasks matching your current filters. Try adjusting your search or filters."
+      skeletonRows={5}
+    />
   );
 }

@@ -1,7 +1,12 @@
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Query,
+    status
+)
 
 from app.core.dependencies import (
     get_current_user,
@@ -29,9 +34,9 @@ router = APIRouter(
 )
 
 
-# -----------------------------------------
-# Create Designation - Admin Only
-# -----------------------------------------
+# --------------------------------------------------
+# CREATE DESIGNATION - ADMIN ONLY
+# --------------------------------------------------
 
 @router.post(
     "/",
@@ -45,15 +50,16 @@ def create_designation_route(
     return create_designation(designation_data)
 
 
-# -----------------------------------------
-# List Designations
-# -----------------------------------------
+# --------------------------------------------------
+# LIST DESIGNATIONS
+# --------------------------------------------------
 
 @router.get(
     "/",
     response_model=DesignationListResponse
 )
 def list_designations_route(
+    department_id: Optional[str] = Query(default=None),
     is_active: Optional[bool] = Query(default=None),
     search: Optional[str] = Query(default=None, min_length=1),
     skip: int = Query(default=0, ge=0),
@@ -66,6 +72,7 @@ def list_designations_route(
         is_active = True
 
     return list_designations(
+        department_id=department_id,
         is_active=is_active,
         search=search,
         skip=skip,
@@ -73,9 +80,9 @@ def list_designations_route(
     )
 
 
-# -----------------------------------------
-# Get Designation Details
-# -----------------------------------------
+# --------------------------------------------------
+# GET DESIGNATION DETAILS
+# --------------------------------------------------
 
 @router.get(
     "/{designation_id}",
@@ -103,9 +110,9 @@ def get_designation_route(
     return designation
 
 
-# -----------------------------------------
-# Update Designation - Admin Only
-# -----------------------------------------
+# --------------------------------------------------
+# UPDATE DESIGNATION - ADMIN ONLY
+# --------------------------------------------------
 
 @router.put(
     "/{designation_id}",

@@ -13,25 +13,30 @@ export default function KpiCard({
     primary: "bg-[var(--tf-primary)]/10 text-[var(--tf-primary)]",
     success: "bg-[var(--tf-success)]/10 text-[var(--tf-success)]",
     danger: "bg-[var(--tf-danger)]/10 text-[var(--tf-danger)]",
-    warning: "bg-amber-500/10 text-amber-500",
+    warning: "bg-[var(--tf-warning)]/10 text-[var(--tf-warning)]",
   };
 
+  const formattedValue =
+    typeof value === "number"
+      ? value.toLocaleString("en-IN")
+      : value;
+
   return (
-    <Card>
+    <Card className="group tf-card-hover">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm text-[var(--tf-muted)]">
+          <p className="text-sm font-medium text-[var(--tf-muted)]">
             {title}
           </p>
 
-          <h2 className="mt-3 text-3xl font-bold tracking-tight">
-            {Number(value || 0).toLocaleString("en-IN")}
+          <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--tf-text)] transition-transform duration-300 group-hover:translate-x-0.5">
+            {formattedValue}
           </h2>
         </div>
 
         {Icon && (
           <div
-            className={`shrink-0 rounded-xl p-3 ${
+            className={`rounded-xl p-3 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3 ${
               iconColors[iconColor] || iconColors.primary
             }`}
           >
@@ -41,8 +46,8 @@ export default function KpiCard({
       </div>
 
       {(description || footer) && (
-        <div className="mt-5 text-xs text-[var(--tf-muted)]">
-          {description}
+        <div className="mt-5 space-y-2 text-xs text-[var(--tf-muted)]">
+          {description && <p>{description}</p>}
           {footer}
         </div>
       )}

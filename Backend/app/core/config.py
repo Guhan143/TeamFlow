@@ -19,10 +19,11 @@ class Settings(BaseSettings):
     # API
     API_VERSION: str = "v1"
 
-      # MongoDB
+    # MongoDB
     MONGODB_URL: str = "mongodb://127.0.0.1:27017"
     DATABASE_NAME: str = "teamFlow_db"
     TEST_DATABASE_NAME: str = "teamFlow_test_db"
+
     # JWT Authentication
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
@@ -31,10 +32,12 @@ class Settings(BaseSettings):
     # Frontend
     FRONTEND_URL: str = "http://localhost:5173"
 
+    # Settings Configuration
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,
         env_file_encoding="utf-8",
-        extra="ignore"
+        extra="ignore",
+        case_sensitive=True
     )
 
 

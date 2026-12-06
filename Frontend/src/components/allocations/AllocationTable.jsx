@@ -1,16 +1,15 @@
 
+import { useEffect, useMemo, useState } from "react";
 import {
   Eye,
   MoreHorizontal,
   Archive,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Users,
 } from "lucide-react";
 
-import { useEffect, useState } from "react";
+import DataTable from "../ui/DataTable/DataTable";
+import Badge from "../ui/Badge";
+import Button from "../ui/Button";
 
 // -----------------------------------------
 // Helpers
@@ -49,6 +48,25 @@ const formatDate = (date) => {
 };
 
 // -----------------------------------------
+// Status Badge
+// -----------------------------------------
+
+function StatusBadge({ status }) {
+  const normalizedStatus = status?.toLowerCase();
+
+  const variants = {
+    active: "success",
+    released: "neutral",
+  };
+
+  return (
+    <Badge variant={variants[normalizedStatus] || "neutral"}>
+      {status || "Unknown"}
+    </Badge>
+  );
+}
+
+// -----------------------------------------
 // Component
 // -----------------------------------------
 
@@ -56,15 +74,19 @@ export default function AllocationTable({
   allocations = [],
   projects = [],
   teams = [],
-  loading,
+  loading = false,
+  error = "",
+  onRetry,
   onView,
   onRelease,
-  canManage,
+  canManage = false,
 }) {
   const [page, setPage] = useState(1);
-  const [openMenu, setOpenMenu] = useState(null);
-
   const pageSize = 8;
+
+  // -----------------------------------------
+  // Pagination
+  // -----------------------------------------
 
   const totalPages = Math.max(
     1,
@@ -72,408 +94,153 @@ export default function AllocationTable({
   );
 
   const currentPage = Math.min(page, totalPages);
-  const start = (currentPage - 1) * pageSize;
 
-  const currentItems = allocations.slice(start, start + pageSize);
+  const currentItems = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
 
- useEffect(() => {
-  setPage(1);
-  setOpenMenu(null);
-}, [allocations]);
-  // -----------------------------------------
-  // Theme Styles
-  // -----------------------------------------
+    return allocations.slice(start, start + pageSize);
+  }, [allocations, currentPage]);
 
-  const borderStyle = {
-    borderColor: "var(--tf-border)",
-  };
-
-  const mutedStyle = {
-    color: "var(--tf-muted)",
-  };
-
-  const paginationButtonStyle = {
-    borderColor: "var(--tf-border)",
-    color: "var(--tf-text)",
-    backgroundColor: "var(--tf-surface)",
-  };
-
-  const statusStyles = {
-    active: {
-      backgroundColor:
-        "color-mix(in srgb, var(--tf-success) 12%, transparent)",
-      color: "var(--tf-success)",
-    },
-    released: {
-      backgroundColor:
-        "color-mix(in srgb, var(--tf-danger) 10%, transparent)",
-      color: "var(--tf-danger)",
-    },
-  };
+  // Reset page when filters change the displayed records.
+  useEffect(() => {
+    setPage(1);
+  }, [allocations]);
 
   // -----------------------------------------
-  // Pagination
+  // Table Columns
   // -----------------------------------------
 
-  const handlePage = (nextPage) => {
-    setPage(Math.max(1, Math.min(nextPage, totalPages)));
-    setOpenMenu(null);
-  };
+  const columns = useMemo(
+    () => [
+      {
+        key: "allocation_number",
+        header: "Allocation Reference",
+        accessor: (row) => row.allocation_number,
+        render: (value) => (
+          <span className="font-semibold text-[var(--tf-primary)]">
+            {value || "Reference pending"}
+          </span>
+        ),
+      },
+      {
+        key: "project",
+        header: "Project",
+        accessor: (row) => {
+          const project = findById(projects, row.project_id);
 
-  const visiblePages = Array.from(
-    { length: totalPages },
-    (_, index) => index + 1
-  ).filter(
-    (number) =>
-      number >= Math.max(1, currentPage - 2) &&
-      number <= Math.min(totalPages, currentPage + 2)
+          return (
+            project?.name ||
+            project?.project_name ||
+            project?.title ||
+            "Project unavailable"
+          );
+        },
+        render: (value) => (
+          <span className="font-medium text-[var(--tf-text)]">
+            {value}
+          </span>
+        ),
+      },
+      {
+        key: "team",
+        header: "Team",
+        accessor: (row) => {
+          const team = findById(teams, row.team_id);
+
+          return team?.name || team?.team_name || "Team unavailable";
+        },
+      },
+      {
+        key: "members",
+        header: "Members",
+        accessor: (row) => row.member_ids?.length || 0,
+        render: (value) => (
+          <span className="inline-flex items-center gap-2">
+            <Users
+              size={15}
+              className="text-[var(--tf-muted)]"
+            />
+            {value} Members
+          </span>
+        ),
+      },
+      {
+        key: "created_at",
+        header: "Created Date",
+        accessor: (row) => row.created_at,
+        render: (value) => formatDate(value),
+      },
+      {
+        key: "status",
+        header: "Status",
+        accessor: (row) => row.status,
+        render: (value) => <StatusBadge status={value} />,
+      },
+      {
+        key: "actions",
+        header: "Actions",
+        accessor: () => "",
+        render: (_, row) => {
+          const allocationId = getId(row);
+          const isActive = row.status?.toLowerCase() === "active";
+
+          return (
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onView?.(row)}
+                title="View allocation details"
+              >
+                <Eye size={16} />
+              </Button>
+
+              {canManage && isActive && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onRelease?.(row)}
+                  title="Release allocation"
+                >
+                  <Archive size={16} />
+                </Button>
+              )}
+
+              <span
+                className="text-xs text-[var(--tf-muted)]"
+                title={`Allocation ID: ${allocationId}`}
+              >
+                {/* ID intentionally not displayed */}
+              </span>
+            </div>
+          );
+        },
+      },
+    ],
+    [projects, teams, canManage, onView, onRelease]
   );
 
   // -----------------------------------------
-  // UI
+  // Render
   // -----------------------------------------
 
   return (
-    <div
-      className="overflow-hidden rounded-xl border"
-      style={{
-        backgroundColor: "var(--tf-surface)",
-        borderColor: "var(--tf-border)",
-      }}
-    >
-      {/* Header */}
-
-      <div
-        className="flex items-center justify-between border-b px-5 py-4"
-        style={borderStyle}
-      >
-        <div>
-          <h3
-            className="font-semibold"
-            style={{ color: "var(--tf-text)" }}
-          >
-            Allocation List
-          </h3>
-
-          <p className="mt-1 text-xs" style={mutedStyle}>
-            {allocations.length} allocation records found
-          </p>
-        </div>
-
-        <span
-          className="rounded-lg px-3 py-1.5 text-xs font-medium"
-          style={{
-            backgroundColor: "var(--tf-surface-secondary)",
-            color: "var(--tf-text)",
-          }}
-        >
-          {allocations.length} Records
-        </span>
-      </div>
-
-      {/* Table */}
-
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[950px] text-left">
-          <thead>
-            <tr style={{ backgroundColor: "var(--tf-surface-secondary)" }}>
-              {[
-                "Allocation Reference",
-                "Project",
-                "Team",
-                "Members",
-                "Created Date",
-                "Status",
-                "Action",
-              ].map((heading) => (
-                <th
-                  key={heading}
-                  className="px-5 py-4 text-xs font-semibold uppercase tracking-wide"
-                  style={mutedStyle}
-                >
-                  {heading}
-                </th>
-              ))}
-            </tr>
-          </thead>
-
-          <tbody>
-            {loading ? (
-              <tr>
-                <td
-                  colSpan="7"
-                  className="py-12 text-center text-sm"
-                  style={mutedStyle}
-                >
-                  Loading allocations...
-                </td>
-              </tr>
-            ) : currentItems.length === 0 ? (
-              <tr>
-                <td
-                  colSpan="7"
-                  className="py-12 text-center text-sm"
-                  style={mutedStyle}
-                >
-                  No allocation records found.
-                </td>
-              </tr>
-            ) : (
-              currentItems.map((item) => {
-                const allocationId = getId(item);
-                const itemStatus = item.status?.toLowerCase();
-
-                const project = findById(projects, item.project_id);
-                const team = findById(teams, item.team_id);
-
-                const projectName =
-                  project?.name ||
-                  project?.project_name ||
-                  project?.title ||
-                  "Project unavailable";
-
-                const teamName =
-                  team?.name ||
-                  team?.team_name ||
-                  "Team unavailable";
-
-                return (
-                  <tr
-                    key={allocationId}
-                    className="border-t transition hover:opacity-90"
-                    style={borderStyle}
-                  >
-                    {/* Allocation Reference */}
-
-                    <td className="px-5 py-4">
-                      <span
-                        className="rounded-md px-2.5 py-1.5 text-xs font-semibold"
-                        style={{
-                          backgroundColor:
-                            "color-mix(in srgb, var(--tf-primary) 10%, transparent)",
-                          color: "var(--tf-primary)",
-                        }}
-                      >
-                        {item.allocation_number || "Reference pending"}
-                      </span>
-                    </td>
-
-                    {/* Project */}
-
-                    <td className="px-5 py-4">
-                      <span
-                        className="text-sm font-medium"
-                        style={{ color: "var(--tf-text)" }}
-                      >
-                        {projectName}
-                      </span>
-                    </td>
-
-                    {/* Team */}
-
-                    <td className="px-5 py-4">
-                      <span
-                        className="text-sm font-normal"
-                        style={{ color: "var(--tf-text)" }}
-                      >
-                        {teamName}
-                      </span>
-                    </td>
-
-                    {/* Members */}
-
-                    <td className="px-5 py-4">
-                      <div
-                        className="flex items-center gap-2 text-sm"
-                        style={{ color: "var(--tf-text)" }}
-                      >
-                        <Users size={15} style={mutedStyle} />
-                        {item.member_ids?.length || 0} Members
-                      </div>
-                    </td>
-
-                    {/* Created Date */}
-
-                    <td
-                      className="px-5 py-4 text-sm"
-                      style={mutedStyle}
-                    >
-                      {formatDate(item.created_at)}
-                    </td>
-
-                    {/* Status */}
-
-                    <td className="px-5 py-4">
-                      <span
-                        className="inline-flex rounded-full px-3 py-1 text-xs font-medium capitalize"
-                        style={
-                          statusStyles[itemStatus] || {
-                            backgroundColor: "var(--tf-surface-secondary)",
-                            color: "var(--tf-muted)",
-                          }
-                        }
-                      >
-                        {item.status || "Unknown"}
-                      </span>
-                    </td>
-
-                    {/* Actions */}
-
-                    <td className="relative px-5 py-4">
-                      <button
-                        type="button"
-                        aria-label="Allocation actions"
-                        aria-expanded={openMenu === allocationId}
-                        onClick={() =>
-                          setOpenMenu(
-                            openMenu === allocationId
-                              ? null
-                              : allocationId
-                          )
-                        }
-                        className="rounded-lg p-2 transition hover:opacity-70"
-                        style={mutedStyle}
-                      >
-                        <MoreHorizontal size={19} />
-                      </button>
-
-                      {openMenu === allocationId && (
-                        <div
-                          className="absolute right-8 top-10 z-30 w-40 rounded-lg border p-1 shadow-lg"
-                          style={{
-                            backgroundColor: "var(--tf-surface)",
-                            borderColor: "var(--tf-border)",
-                          }}
-                        >
-                          {/* View Details */}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenu(null);
-                              onView(item);
-                            }}
-                            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm transition hover:opacity-70"
-                            style={{ color: "var(--tf-text)" }}
-                          >
-                            <Eye size={15} />
-                            View Details
-                          </button>
-
-                          {/* Release */}
-
-                          {canManage && itemStatus === "active" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenu(null);
-                                onRelease(item);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm transition hover:opacity-70"
-                              style={{ color: "var(--tf-danger)" }}
-                            >
-                              <Archive size={15} />
-                              Release
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination */}
-
-      <div
-        className="flex flex-col gap-3 border-t px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-        style={borderStyle}
-      >
-        <p className="text-sm" style={mutedStyle}>
-          Showing {allocations.length ? start + 1 : 0} to{" "}
-          {Math.min(start + pageSize, allocations.length)} of{" "}
-          {allocations.length.toLocaleString("en-IN")} records
-        </p>
-
-        <div className="flex items-center gap-1">
-          {/* First */}
-
-          <button
-            type="button"
-            onClick={() => handlePage(1)}
-            disabled={currentPage === 1}
-            aria-label="First page"
-            className="rounded-lg border p-2 transition hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-30"
-            style={paginationButtonStyle}
-          >
-            <ChevronsLeft size={16} />
-          </button>
-
-          {/* Previous */}
-
-          <button
-            type="button"
-            onClick={() => handlePage(currentPage - 1)}
-            disabled={currentPage === 1}
-            aria-label="Previous page"
-            className="rounded-lg border p-2 transition hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-30"
-            style={paginationButtonStyle}
-          >
-            <ChevronLeft size={16} />
-          </button>
-
-          {/* Page Numbers */}
-
-          {visiblePages.map((number) => (
-            <button
-              type="button"
-              key={number}
-              onClick={() => handlePage(number)}
-              className="h-9 min-w-9 rounded-lg px-3 text-sm font-medium transition"
-              style={
-                currentPage === number
-                  ? {
-                      backgroundColor: "var(--tf-primary)",
-                      color: "#FFFFFF",
-                    }
-                  : paginationButtonStyle
-              }
-            >
-              {number}
-            </button>
-          ))}
-
-          {/* Next */}
-
-          <button
-            type="button"
-            onClick={() => handlePage(currentPage + 1)}
-            disabled={currentPage === totalPages}
-            aria-label="Next page"
-            className="rounded-lg border p-2 transition hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-30"
-            style={paginationButtonStyle}
-          >
-            <ChevronRight size={16} />
-          </button>
-
-          {/* Last */}
-
-          <button
-            type="button"
-            onClick={() => handlePage(totalPages)}
-            disabled={currentPage === totalPages}
-            aria-label="Last page"
-            className="rounded-lg border p-2 transition hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-30"
-            style={paginationButtonStyle}
-          >
-            <ChevronsRight size={16} />
-          </button>
-        </div>
-      </div>
-    </div>
+    <DataTable
+      columns={columns}
+      data={currentItems}
+      loading={loading}
+      error={error}
+      onRetry={onRetry}
+      getRowId={(row) => getId(row)}
+      currentPage={currentPage}
+      totalPages={totalPages}
+      pageSize={pageSize}
+      totalItems={allocations.length}
+      onPageChange={setPage}
+      emptyTitle="No allocations found"
+      emptyDescription="There are no allocation records matching your filters."
+      skeletonRows={5}
+      minWidth={950}
+    />
   );
 }

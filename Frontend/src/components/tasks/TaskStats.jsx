@@ -1,3 +1,4 @@
+
 import {
   ClipboardList,
   Circle,
@@ -7,85 +8,98 @@ import {
   AlertCircle,
 } from "lucide-react";
 
+import KpiCard from "../ui/KpiCard";
+
 const cards = [
   {
     key: "total",
-    label: "Total Tasks",
+    title: "Total Tasks",
+    description: "All tasks in the system",
     icon: ClipboardList,
-    color: "text-blue-500",
-    bg: "bg-blue-500/10",
+    iconColor: "primary",
   },
   {
     key: "todo",
-    label: "To Do",
+    title: "To Do",
+    description: "Tasks waiting to be started",
     icon: Circle,
-    color: "text-slate-500",
-    bg: "bg-slate-500/10",
+    iconColor: "primary",
   },
   {
     key: "in_progress",
-    label: "In Progress",
+    title: "In Progress",
+    description: "Tasks currently being worked on",
     icon: Clock,
-    color: "text-sky-500",
-    bg: "bg-sky-500/10",
+    iconColor: "primary",
   },
   {
     key: "review",
-    label: "In Review",
+    title: "In Review",
+    description: "Tasks awaiting review and approval",
     icon: Eye,
-    color: "text-amber-500",
-    bg: "bg-amber-500/10",
+    iconColor: "warning",
   },
   {
     key: "completed",
-    label: "Completed",
+    title: "Completed",
+    description: "Tasks successfully completed",
     icon: CheckCircle2,
-    color: "text-emerald-500",
-    bg: "bg-emerald-500/10",
+    iconColor: "success",
   },
   {
     key: "overdue",
-    label: "Overdue",
+    title: "Overdue",
+    description: "Incomplete tasks past their due date",
     icon: AlertCircle,
-    color: "text-red-500",
-    bg: "bg-red-500/10",
+    iconColor: "danger",
   },
 ];
 
 export default function TaskStats({ tasks = [], total = 0 }) {
-  const now = new Date();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
   const stats = {
     total,
-    todo: tasks.filter((t) => t.status === "todo").length,
-    in_progress: tasks.filter((t) => t.status === "in_progress").length,
-    review: tasks.filter((t) => t.status === "review").length,
-    completed: tasks.filter((t) => t.status === "completed").length,
-    overdue: tasks.filter(
-      (t) =>
-        t.due_date &&
-        new Date(t.due_date) < now &&
-        !["completed", "cancelled"].includes(t.status),
+
+    todo: tasks.filter((task) => task.status === "todo").length,
+
+    in_progress: tasks.filter(
+      (task) => task.status === "in_progress",
     ).length,
+
+    review: tasks.filter(
+      (task) => task.status === "review",
+    ).length,
+
+    completed: tasks.filter(
+      (task) => task.status === "completed",
+    ).length,
+
+    overdue: tasks.filter((task) => {
+      if (!task.due_date) return false;
+
+      const dueDate = new Date(task.due_date);
+
+      return (
+        !Number.isNaN(dueDate.getTime()) &&
+        dueDate < today &&
+        !["completed", "cancelled"].includes(task.status)
+      );
+    }).length,
   };
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-      {cards.map(({ key, label, icon: Icon, color, bg }) => (
-        <div
+      {cards.map(({ key, title, description, icon, iconColor }) => (
+        <KpiCard
           key={key}
-          className="rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] p-4"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-[var(--tf-muted)]">{label}</span>
-            <span className={`rounded-lg p-2 ${bg} ${color}`}>
-              <Icon size={18} />
-            </span>
-          </div>
-          <p className="mt-3 text-2xl font-bold text-[var(--tf-text)]">
-            {stats[key]}
-          </p>
-        </div>
+          title={title}
+          value={stats[key]}
+          description={description}
+          icon={icon}
+          iconColor={iconColor}
+        />
       ))}
     </div>
   );

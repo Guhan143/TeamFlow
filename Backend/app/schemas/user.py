@@ -1,7 +1,7 @@
 
 from datetime import datetime
-from enum import Enum
 from typing import Optional, Any
+from enum import Enum
 
 from pydantic import (
     BaseModel,
@@ -216,6 +216,7 @@ class UserResponse(BaseModel):
 
     designation_id: Optional[str] = None
 
+    # Always return skill IDs here.
     skills: list[str] = Field(
         default_factory=list
     )
@@ -239,7 +240,7 @@ class UserResponse(BaseModel):
 
 
 # =========================================
-# USER DETAILS RESPONSE SCHEMA
+# USER TEAM DETAILS
 # =========================================
 
 class UserTeamDetails(BaseModel):
@@ -252,6 +253,10 @@ class UserTeamDetails(BaseModel):
 
     team_manager: Optional[str] = None
 
+
+# =========================================
+# USER PERFORMANCE OVERVIEW
+# =========================================
 
 class UserPerformanceOverview(BaseModel):
 
@@ -272,6 +277,10 @@ class UserPerformanceOverview(BaseModel):
     overdue_tasks: int = 0
 
 
+# =========================================
+# USER PROJECT DETAILS
+# =========================================
+
 class UserProjectDetails(BaseModel):
 
     id: str
@@ -288,6 +297,10 @@ class UserProjectDetails(BaseModel):
 
     total_tasks: int = 0
 
+
+# =========================================
+# USER ACTIVITY DETAILS
+# =========================================
 
 class UserActivityDetails(BaseModel):
 
@@ -308,9 +321,32 @@ class UserActivityDetails(BaseModel):
     created_at: Optional[datetime] = None
 
 
+# =========================================
+# USER SKILL DETAILS
+# =========================================
+
+class UserSkillDetails(BaseModel):
+
+    id: str
+
+    name: str
+
+    category: Optional[str] = None
+
+
+# =========================================
+# USER DETAILS RESPONSE
+# =========================================
+
 class UserDetailsResponse(UserResponse):
 
     designation: Optional[str] = None
+
+    # Display-friendly skill information.
+    # UserResponse.skills continues to contain IDs.
+    skill_details: list[UserSkillDetails] = Field(
+        default_factory=list
+    )
 
     team: UserTeamDetails = Field(
         default_factory=UserTeamDetails
@@ -330,4 +366,111 @@ class UserDetailsResponse(UserResponse):
 
     recent_activities: list[UserActivityDetails] = Field(
         default_factory=list
+    )
+
+# =========================================
+# CURRENT USER PROFILE - SETTINGS
+# =========================================
+
+class UserDepartmentDetails(BaseModel):
+
+    id: Optional[str] = None
+    name: Optional[str] = None
+    description: Optional[str] = None
+
+
+class UserProfileUpdate(BaseModel):
+    """
+    Fields a logged-in user is allowed to update.
+
+    Email, role, designation, skills, status and
+    organization assignments are intentionally excluded.
+    """
+
+    name: Optional[str] = Field(
+        default=None,
+        min_length=2,
+        max_length=100
+    )
+
+    phone: Optional[str] = Field(
+        default=None,
+        min_length=10,
+        max_length=15
+    )
+
+    avatar_url: Optional[str] = Field(
+        default=None,
+        max_length=2048
+    )
+
+    model_config = ConfigDict(
+        extra="forbid"
+    )
+
+    @field_validator("name")
+    @classmethod
+    def validate_profile_name(
+        cls,
+        value: Optional[str]
+    ) -> Optional[str]:
+
+        if value is None:
+            return None
+
+        value = value.strip()
+
+        if len(value) < 2:
+            raise ValueError(
+                "Name must contain at least 2 characters"
+            )
+
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def validate_profile_phone(
+        cls,
+        value: Optional[str]
+    ) -> Optional[str]:
+
+        if value is None:
+            return None
+
+        value = value.strip()
+
+        if not value:
+            return None
+
+        return value
+
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(
+        cls,
+        value: Optional[str]
+    ) -> Optional[str]:
+
+        if value is None:
+            return None
+
+        value = value.strip()
+
+        return value or None
+
+
+class UserProfileResponse(UserResponse):
+
+    designation: Optional[str] = None
+
+    skill_details: list[UserSkillDetails] = Field(
+        default_factory=list
+    )
+
+    department: UserDepartmentDetails = Field(
+        default_factory=UserDepartmentDetails
+    )
+
+    team: UserTeamDetails = Field(
+        default_factory=UserTeamDetails
     )

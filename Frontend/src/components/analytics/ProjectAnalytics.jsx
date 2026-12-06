@@ -6,14 +6,12 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-
 import {
   FolderKanban,
   TrendingUp,
   Activity,
   CheckCircle2,
 } from "lucide-react";
-
 import Card from "../ui/Card";
 
 const numberFormat = new Intl.NumberFormat("en-IN");
@@ -38,10 +36,8 @@ function CustomTooltip({ active, payload }) {
   const item = payload[0];
 
   return (
-    <div className="rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] px-4 py-3 shadow-lg">
-      <p className="text-sm font-semibold text-[var(--tf-text)]">
-        {item.name}
-      </p>
+    <div className="rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] px-4 py-3 shadow-xl">
+      <p className="text-sm font-semibold text-[var(--tf-text)]">{item.name}</p>
       <p className="mt-1 text-sm text-[var(--tf-muted)]">
         {formatNumber(item.value)} projects
       </p>
@@ -59,23 +55,19 @@ export default function ProjectAnalytics({ data }) {
     color: item.color,
   }));
 
-  const hasChartData = chartData.some((item) => item.value > 0);
+  const visibleChartData = chartData.filter((item) => item.value > 0);
+  const hasChartData = visibleChartData.length > 0;
 
-  const activeProjects =
-    Number(data?.in_progress_projects) || 0;
-
-  const completedProjects =
-    Number(data?.completed_projects) || 0;
+  const activeProjects = Number(data?.in_progress_projects) || 0;
+  const completedProjects = Number(data?.completed_projects) || 0;
 
   return (
     <Card className="h-full">
-      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-[var(--tf-primary)]/10 p-2.5 text-[var(--tf-primary)]">
-            <FolderKanban size={20} />
+          <div className="rounded-xl bg-[var(--tf-primary)]/10 p-3 text-[var(--tf-primary)]">
+            <FolderKanban size={21} />
           </div>
-
           <div>
             <h3 className="font-semibold text-[var(--tf-text)]">
               Project Analytics
@@ -86,23 +78,20 @@ export default function ProjectAnalytics({ data }) {
           </div>
         </div>
 
-        <span className="rounded-lg bg-[var(--tf-surface-secondary)] px-3 py-1.5 text-xs font-medium text-[var(--tf-muted)]">
+        <span className="rounded-lg border border-[var(--tf-border)] bg-[var(--tf-surface-secondary)] px-3 py-1.5 text-xs font-medium text-[var(--tf-muted)]">
           {formatNumber(total)} Projects
         </span>
       </div>
 
-      {/* Summary Cards */}
       <div className="mt-5 grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-[var(--tf-surface-secondary)] p-4">
           <div className="flex items-center gap-2 text-[var(--tf-primary)]">
             <TrendingUp size={17} />
             <span className="text-xs font-medium">Average Progress</span>
           </div>
-
-          <p className="mt-2 text-2xl font-bold text-[var(--tf-text)]">
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--tf-text)]">
             {formatPercentage(averageProgress)}
           </p>
-
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--tf-border)]">
             <div
               className="h-full rounded-full bg-[var(--tf-primary)] transition-all duration-700"
@@ -118,18 +107,15 @@ export default function ProjectAnalytics({ data }) {
             <Activity size={17} />
             <span className="text-xs font-medium">Active Projects</span>
           </div>
-
-          <p className="mt-2 text-2xl font-bold text-[var(--tf-text)]">
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--tf-text)]">
             {formatNumber(activeProjects)}
           </p>
-
           <p className="mt-2 text-xs text-[var(--tf-muted)]">
             Currently in progress
           </p>
         </div>
       </div>
 
-      {/* Donut Chart and Legend */}
       <div className="mt-5 grid grid-cols-1 items-center gap-5 md:grid-cols-2">
         <div className="relative h-[250px] min-w-0">
           {hasChartData ? (
@@ -137,7 +123,7 @@ export default function ProjectAnalytics({ data }) {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={chartData.filter((item) => item.value > 0)}
+                    data={visibleChartData}
                     dataKey="value"
                     nameKey="name"
                     cx="50%"
@@ -148,13 +134,10 @@ export default function ProjectAnalytics({ data }) {
                     stroke="none"
                     animationDuration={800}
                   >
-                    {chartData
-                      .filter((item) => item.value > 0)
-                      .map((item) => (
-                        <Cell key={item.name} fill={item.color} />
-                      ))}
+                    {visibleChartData.map((item) => (
+                      <Cell key={item.name} fill={item.color} />
+                    ))}
                   </Pie>
-
                   <Tooltip content={<CustomTooltip />} />
                 </PieChart>
               </ResponsiveContainer>
@@ -170,10 +153,7 @@ export default function ProjectAnalytics({ data }) {
             </>
           ) : (
             <div className="flex h-full flex-col items-center justify-center">
-              <FolderKanban
-                size={30}
-                className="text-[var(--tf-muted)]"
-              />
+              <FolderKanban size={30} className="text-[var(--tf-muted)]" />
               <p className="mt-3 text-sm text-[var(--tf-muted)]">
                 No project data available
               </p>
@@ -181,11 +161,9 @@ export default function ProjectAnalytics({ data }) {
           )}
         </div>
 
-        {/* Status Legend */}
         <div className="space-y-5">
           {chartData.map((item) => {
-            const percentage =
-              total > 0 ? (item.value / total) * 100 : 0;
+            const percentage = total > 0 ? (item.value / total) * 100 : 0;
 
             return (
               <div key={item.name}>
@@ -195,21 +173,27 @@ export default function ProjectAnalytics({ data }) {
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: item.color }}
                     />
-
                     <span className="truncate text-sm text-[var(--tf-muted)]">
                       {item.name}
                     </span>
                   </div>
-
                   <div className="shrink-0 text-right">
                     <span className="text-sm font-semibold text-[var(--tf-text)]">
                       {formatNumber(item.value)}
                     </span>
-
                     <span className="ml-2 text-xs text-[var(--tf-muted)]">
                       {formatPercentage(percentage)}
                     </span>
                   </div>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--tf-surface-secondary)]">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${percentage}%`,
+                      backgroundColor: item.color,
+                    }}
+                  />
                 </div>
               </div>
             );
@@ -217,7 +201,6 @@ export default function ProjectAnalytics({ data }) {
         </div>
       </div>
 
-      {/* Footer */}
       <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--tf-border)] pt-4">
         <div className="flex items-center gap-2">
           <CheckCircle2 size={17} className="text-emerald-500" />
@@ -225,7 +208,6 @@ export default function ProjectAnalytics({ data }) {
             Completed Projects
           </span>
         </div>
-
         <span className="text-lg font-bold text-emerald-500">
           {formatNumber(completedProjects)}
         </span>

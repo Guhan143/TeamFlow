@@ -8,7 +8,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-
 import { TrendingUp, Activity } from "lucide-react";
 import Card from "../ui/Card";
 
@@ -27,7 +26,7 @@ function CustomTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
 
   return (
-    <div className="min-w-[160px] rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] p-3 shadow-lg">
+    <div className="min-w-[170px] rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] p-3 shadow-xl">
       <p className="mb-3 text-xs font-semibold text-[var(--tf-text)]">
         {label}
       </p>
@@ -47,7 +46,7 @@ function CustomTooltip({ active, payload, label }) {
             </span>
           </div>
 
-          <span className="text-sm font-semibold text-[var(--tf-text)]">
+          <span className="text-sm font-semibold tabular-nums text-[var(--tf-text)]">
             {formatNumber(item.value)}
           </span>
         </div>
@@ -80,74 +79,62 @@ export default function AnalyticsTrends({
   const hasData = chartData.length > 0;
 
   const completionPercentage =
-    totalCreated > 0
-      ? (totalCompleted / totalCreated) * 100
-      : 0;
+    totalCreated > 0 ? (totalCompleted / totalCreated) * 100 : 0;
 
   return (
     <Card className="h-full">
-      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-[var(--tf-primary)]/10 p-2.5 text-[var(--tf-primary)]">
-            <TrendingUp size={20} />
+          <div className="rounded-xl bg-[var(--tf-primary)]/10 p-3 text-[var(--tf-primary)]">
+            <TrendingUp size={21} />
           </div>
 
           <div>
             <h3 className="font-semibold text-[var(--tf-text)]">
               Task Activity Trends
             </h3>
-
             <p className="mt-1 text-xs text-[var(--tf-muted)]">
               Created vs completed task activity
             </p>
           </div>
         </div>
 
-        <span className="rounded-lg bg-[var(--tf-surface-secondary)] px-3 py-1.5 text-xs font-medium capitalize text-[var(--tf-muted)]">
+        <span className="rounded-lg border border-[var(--tf-border)] bg-[var(--tf-surface-secondary)] px-3 py-1.5 text-xs font-medium capitalize text-[var(--tf-muted)]">
           {periodLabels[period] || "Task activity"}
         </span>
       </div>
 
-      {/* Summary */}
       <div className="mt-6 grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-sky-500/10 p-4">
+        <div className="rounded-xl border border-sky-500/10 bg-sky-500/5 p-4">
           <p className="text-xs font-medium text-sky-600 dark:text-sky-400">
             Tasks Created
           </p>
-
-          <p className="mt-2 text-2xl font-bold text-[var(--tf-text)]">
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--tf-text)]">
             {formatNumber(totalCreated)}
           </p>
         </div>
 
-        <div className="rounded-xl bg-emerald-500/10 p-4">
+        <div className="rounded-xl border border-emerald-500/10 bg-emerald-500/5 p-4">
           <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
             Tasks Completed
           </p>
-
-          <p className="mt-2 text-2xl font-bold text-[var(--tf-text)]">
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--tf-text)]">
             {formatNumber(totalCompleted)}
           </p>
         </div>
       </div>
 
-      {/* Chart */}
       {hasData ? (
         <div className="mt-6">
           <div className="mb-4 flex flex-wrap items-center gap-5">
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
-              <span className="text-xs text-[var(--tf-muted)]">
-                Created
-              </span>
+              <span className="text-xs text-[var(--tf-muted)]">Created</span>
             </div>
 
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-              <span className="text-xs text-[var(--tf-muted)]">
-                Completed
-              </span>
+              <span className="text-xs text-[var(--tf-muted)]">Completed</span>
             </div>
           </div>
 
@@ -155,50 +142,17 @@ export default function AnalyticsTrends({
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
                 data={chartData}
-                margin={{
-                  top: 10,
-                  right: 8,
-                  left: -18,
-                  bottom: 0,
-                }}
+                margin={{ top: 10, right: 8, left: -18, bottom: 0 }}
               >
                 <defs>
-                  <linearGradient
-                    id="createdTasksGradient"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop
-                      offset="0%"
-                      stopColor="#0EA5E9"
-                      stopOpacity={0.3}
-                    />
-                    <stop
-                      offset="95%"
-                      stopColor="#0EA5E9"
-                      stopOpacity={0}
-                    />
+                  <linearGradient id="createdTasksGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#0EA5E9" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#0EA5E9" stopOpacity={0} />
                   </linearGradient>
 
-                  <linearGradient
-                    id="completedTasksGradient"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop
-                      offset="0%"
-                      stopColor="#10B981"
-                      stopOpacity={0.3}
-                    />
-                    <stop
-                      offset="95%"
-                      stopColor="#10B981"
-                      stopOpacity={0}
-                    />
+                  <linearGradient id="completedTasksGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10B981" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
                   </linearGradient>
                 </defs>
 
@@ -210,10 +164,7 @@ export default function AnalyticsTrends({
 
                 <XAxis
                   dataKey="label"
-                  tick={{
-                    fill: "var(--tf-muted)",
-                    fontSize: 11,
-                  }}
+                  tick={{ fill: "var(--tf-muted)", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                   tickMargin={12}
@@ -222,10 +173,7 @@ export default function AnalyticsTrends({
 
                 <YAxis
                   allowDecimals={false}
-                  tick={{
-                    fill: "var(--tf-muted)",
-                    fontSize: 11,
-                  }}
+                  tick={{ fill: "var(--tf-muted)", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                   tickMargin={8}
@@ -233,10 +181,7 @@ export default function AnalyticsTrends({
 
                 <Tooltip
                   content={<CustomTooltip />}
-                  cursor={{
-                    stroke: "var(--tf-muted)",
-                    strokeDasharray: "4 4",
-                  }}
+                  cursor={{ stroke: "var(--tf-muted)", strokeDasharray: "4 4" }}
                 />
 
                 <Area
@@ -246,11 +191,7 @@ export default function AnalyticsTrends({
                   stroke="#0EA5E9"
                   strokeWidth={2.5}
                   fill="url(#createdTasksGradient)"
-                  activeDot={{
-                    r: 5,
-                    strokeWidth: 2,
-                    stroke: "var(--tf-surface)",
-                  }}
+                  activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--tf-surface)" }}
                   animationDuration={900}
                 />
 
@@ -261,11 +202,7 @@ export default function AnalyticsTrends({
                   stroke="#10B981"
                   strokeWidth={2.5}
                   fill="url(#completedTasksGradient)"
-                  activeDot={{
-                    r: 5,
-                    strokeWidth: 2,
-                    stroke: "var(--tf-surface)",
-                  }}
+                  activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--tf-surface)" }}
                   animationDuration={900}
                 />
               </AreaChart>
@@ -273,30 +210,21 @@ export default function AnalyticsTrends({
           </div>
         </div>
       ) : (
-        <div className="flex min-h-[280px] flex-col items-center justify-center">
-          <Activity
-            size={32}
-            className="text-[var(--tf-muted)]"
-          />
-
+        <div className="flex min-h-[280px] flex-col items-center justify-center rounded-xl bg-[var(--tf-surface-secondary)]">
+          <Activity size={32} className="text-[var(--tf-muted)]" />
           <p className="mt-3 text-sm font-medium text-[var(--tf-text)]">
             No activity data available
           </p>
-
-          <p className="mt-1 text-xs text-[var(--tf-muted)]">
+          <p className="mt-1 text-center text-xs text-[var(--tf-muted)]">
             Task trends will appear here when activity is recorded.
           </p>
         </div>
       )}
 
-      {/* Footer */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--tf-border)] pt-4">
         <div>
-          <p className="text-xs text-[var(--tf-muted)]">
-            Completed vs created
-          </p>
-
-          <p className="mt-1 text-lg font-bold text-[var(--tf-text)]">
+          <p className="text-xs text-[var(--tf-muted)]">Completed vs created</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-[var(--tf-text)]">
             {completionPercentage.toFixed(1)}%
           </p>
         </div>

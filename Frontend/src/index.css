@@ -2,40 +2,91 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* =========================================================
+   1. THEME VARIABLES
+   ========================================================= */
+
 :root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   color-scheme: light;
 
-  --tf-bg: #F5F7FB;
+  --tf-bg: #F6F7FB;
   --tf-surface: #FFFFFF;
-  --tf-surface-secondary: #F1F5F9;
+  --tf-surface-secondary: #F1F3F9;
+  --tf-surface-hover: #F8FAFC;
+
   --tf-primary: #4F46E5;
   --tf-primary-hover: #4338CA;
-  --tf-text: #172033;
-  --tf-muted: #64748B;
-  --tf-border: #E2E8F0;
-  --tf-success: #16A34A;
-  --tf-danger: #DC2626;
+  --tf-primary-soft: #EEF2FF;
+
+  --tf-text: #171B2D;
+  --tf-muted: #737B91;
+  --tf-border: #E7E9F0;
+
+  --tf-success: #16A36A;
+  --tf-warning: #D99017;
+  --tf-danger: #DC4C4C;
+  --tf-info: #3182CE;
+
+  --tf-sidebar-width: 264px;
+  --tf-radius: 14px;
+
+  --tf-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.04);
+  --tf-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.05);
+  --tf-shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.08);
+
+  /* Dim layer shown behind modals */
+  --tf-overlay: rgba(15, 23, 42, 0.45);
+
+  --tf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tf-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+
+/* Dark Theme */
 
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --tf-bg: #0B1120;
-  --tf-surface: #151E2F;
-  --tf-surface-secondary: #1E293B;
+  --tf-bg: #0C1020;
+  --tf-surface: #151B2D;
+  --tf-surface-secondary: #1C2438;
+  --tf-surface-hover: #202A40;
+
   --tf-primary: #818CF8;
   --tf-primary-hover: #A5B4FC;
-  --tf-text: #F1F5F9;
-  --tf-muted: #94A3B8;
-  --tf-border: #263449;
-  --tf-success: #22C55E;
+  --tf-primary-soft: #25294B;
+
+  --tf-text: #F1F3FA;
+  --tf-muted: #9AA4B8;
+  --tf-border: #293249;
+
+  --tf-success: #34D399;
+  --tf-warning: #FBBF24;
   --tf-danger: #F87171;
+  --tf-info: #60A5FA;
+
+  --tf-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.12);
+  --tf-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.16);
+  --tf-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.24);
+
+  --tf-overlay: rgba(0, 0, 0, 0.6);
 }
+
+/* =========================================================
+   2. GLOBAL STYLES
+   ========================================================= */
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tf-border) transparent;
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
 }
 
 body {
@@ -44,21 +95,358 @@ body {
   min-height: 100vh;
   background: var(--tf-bg);
   color: var(--tf-text);
-  transition: background-color 0.2s ease, color 0.2s ease;
+  font-family: inherit;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
 }
 
 button {
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--tf-primary);
   outline-offset: 3px;
 }
 
 ::selection {
   background: var(--tf-primary);
-  color: white;
+  color: #FFFFFF;
+}
+
+/* Scrollbar */
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--tf-border);
+  border-radius: 20px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--tf-muted);
+}
+
+/* =========================================================
+   3. SHARED SURFACES
+   ========================================================= */
+
+.tf-card {
+  background: var(--tf-surface);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius);
+  box-shadow: var(--tf-shadow-sm);
+
+  transition:
+    transform 0.25s var(--tf-ease),
+    box-shadow 0.25s var(--tf-ease),
+    border-color 0.25s ease,
+    background-color 0.3s ease;
+}
+
+.tf-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--tf-shadow-md);
+}
+
+.tf-muted {
+  color: var(--tf-muted);
+}
+
+.tf-page {
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+}
+
+.tf-focus {
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.tf-focus:focus-within {
+  border-color: var(--tf-primary);
+  box-shadow: 0 0 0 3px color-mix(
+    in srgb,
+    var(--tf-primary) 12%,
+    transparent
+  );
+}
+
+/* =========================================================
+   4. ANIMATION KEYFRAMES
+   ========================================================= */
+
+@keyframes tf-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes tf-fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tf-fade-left {
+  from { opacity: 0; transform: translateX(-12px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes tf-slide-down {
+  from { opacity: 0; transform: translateY(-12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tf-dropdown {
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tf-pop {
+  0%   { opacity: 0; transform: scale(0.94) translateY(8px); }
+  70%  { transform: scale(1.015) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes tf-shimmer {
+  100% { transform: translateX(100%); }
+}
+
+@keyframes tf-bell {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(14deg); }
+  40% { transform: rotate(-12deg); }
+  60% { transform: rotate(8deg); }
+  80% { transform: rotate(-5deg); }
+}
+
+/* =========================================================
+   5. REUSABLE ANIMATION CLASSES
+
+   IMPORTANT: fill-mode is "backwards", NOT "both".
+   "both"/"forwards" leaves `transform: translateY(0)` on the element
+   after the animation ends. Any transform makes that element the
+   containing block for `position: fixed` children, so a modal
+   rendered inside it only covers that element instead of the
+   whole screen (sidebar + navbar stayed un-dimmed).
+   ========================================================= */
+
+.tf-anim-fade {
+  animation: tf-fade-in 0.35s ease backwards;
+}
+
+.tf-anim-up {
+  animation: tf-fade-up 0.45s var(--tf-ease) backwards;
+}
+
+.tf-anim-left {
+  animation: tf-fade-left 0.4s var(--tf-ease) backwards;
+}
+
+.tf-anim-header {
+  animation: tf-slide-down 0.4s var(--tf-ease) backwards;
+}
+
+.tf-anim-dropdown {
+  animation: tf-dropdown 0.22s var(--tf-ease) backwards;
+  transform-origin: top right;
+}
+
+.tf-anim-pop {
+  animation: tf-pop 0.35s var(--tf-ease-spring) backwards;
+}
+
+.tf-page-enter {
+  animation: tf-fade-up 0.35s var(--tf-ease) backwards;
+}
+
+.tf-stagger {
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* =========================================================
+   6. MODAL DESIGN SYSTEM
+   ========================================================= */
+
+/* Full-screen dim layer: covers sidebar, navbar and page content */
+
+.tf-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 16px;
+
+  background: var(--tf-overlay);
+
+  animation: tf-fade-in 0.25s ease backwards;
+}
+
+/* Optional soft blur on top of the dim layer:
+   uncomment to blur the page behind the modal.
+
+.tf-modal-backdrop {
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+*/
+
+/* Shared modal form container */
+
+.tf-modal-panel {
+  position: relative;
+  isolation: isolate;
+
+  width: 100%;
+
+  background-color: var(--tf-surface);
+  color: var(--tf-text);
+
+  border: 1px solid var(--tf-border);
+  border-radius: 16px;
+
+  box-shadow: var(--tf-shadow-lg);
+
+  transition:
+    background-color 0.3s ease,
+    border-color 0.3s ease,
+    color 0.3s ease;
+}
+
+.tf-modal-panel h1,
+.tf-modal-panel h2,
+.tf-modal-panel h3,
+.tf-modal-panel label {
+  color: var(--tf-text);
+}
+
+.tf-modal-panel input,
+.tf-modal-panel select,
+.tf-modal-panel textarea {
+  background-color: var(--tf-surface);
+  color: var(--tf-text);
+  border-color: var(--tf-border);
+}
+
+.tf-modal-panel input::placeholder,
+.tf-modal-panel textarea::placeholder {
+  color: var(--tf-muted);
+  opacity: 1;
+}
+
+.tf-modal-panel select option {
+  background-color: var(--tf-surface);
+  color: var(--tf-text);
+}
+
+.tf-modal-panel .border-b,
+.tf-modal-panel .border-t {
+  border-color: var(--tf-border);
+}
+
+.tf-modal-panel {
+  scrollbar-width: thin;
+  scrollbar-color: var(--tf-border) transparent;
+}
+
+.tf-modal-panel::-webkit-scrollbar {
+  width: 6px;
+}
+
+.tf-modal-panel::-webkit-scrollbar-thumb {
+  background: var(--tf-border);
+  border-radius: 20px;
+}
+
+/* =========================================================
+   7. SKELETON LOADING ANIMATION
+   ========================================================= */
+
+.tf-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--tf-surface-secondary);
+}
+
+.tf-skeleton::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  animation: tf-shimmer 1.5s infinite;
+}
+
+:root[data-theme="dark"] .tf-skeleton::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.06),
+    transparent
+  );
+}
+
+/* =========================================================
+   8. NAVBAR BELL ANIMATION
+   ========================================================= */
+
+.tf-bell-trigger:hover .tf-bell-icon {
+  animation: tf-bell 0.7s ease-in-out;
+  transform-origin: top center;
+}
+
+/* =========================================================
+   9. REDUCED MOTION ACCESSIBILITY
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

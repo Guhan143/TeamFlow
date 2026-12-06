@@ -1,12 +1,5 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Plus,
-  RefreshCw,
-  ClipboardList,
-  AlertCircle,
-  X,
-} from "lucide-react";
+import { Plus, RefreshCw, ClipboardList, AlertCircle, X } from "lucide-react";
 
 import taskService from "../../services/taskService";
 
@@ -30,9 +23,7 @@ const PAGE_SIZE = 20;
 function getStoredUser() {
   try {
     const stored =
-      localStorage.getItem("user") ||
-      localStorage.getItem("currentUser");
-
+      localStorage.getItem("user") || localStorage.getItem("currentUser");
     return stored ? JSON.parse(stored) : {};
   } catch {
     return {};
@@ -41,16 +32,13 @@ function getStoredUser() {
 
 function getErrorMessage(error) {
   const detail = error?.response?.data?.detail;
-
   if (typeof detail === "string") return detail;
-
-  if (Array.isArray(detail)) {
-    return detail.map((item) => item.msg).join(", ");
-  }
-
-  return error?.response?.data?.message ||
+  if (Array.isArray(detail)) return detail.map((i) => i.msg).join(", ");
+  return (
+    error?.response?.data?.message ||
     error?.message ||
-    "Something went wrong. Please try again.";
+    "Something went wrong. Please try again."
+  );
 }
 
 export default function TaskPage() {
@@ -69,39 +57,38 @@ export default function TaskPage() {
 
   const [tasks, setTasks] = useState([]);
   const [total, setTotal] = useState(0);
-
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-
   const [page, setPage] = useState(1);
 
-  const [filters, setFilters] = useState({
-    search: "",
-    status: "",
-    priority: "",
-  });
+  const [filters, setFilters] = useState({ search: "", status: "", priority: "" });
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
   const [selectedTask, setSelectedTask] = useState(null);
   const [modal, setModal] = useState("");
 
-  // --------------------------------------------------
-  // Load Tasks
-  // --------------------------------------------------
+  // Debounce search
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(filters.search.trim());
+      setPage(1);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [filters.search]);
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
     setError("");
-
     try {
       const response = await taskService.getTasks({
         skip: (page - 1) * PAGE_SIZE,
         limit: PAGE_SIZE,
         status: filters.status || undefined,
+        priority: filters.priority || undefined,
+        search: debouncedSearch || undefined,
       });
-
       setTasks(response.items || []);
       setTotal(response.total ?? 0);
     } catch (err) {
@@ -109,74 +96,30 @@ export default function TaskPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, filters.status]);
+  }, [page, filters.status, filters.priority, debouncedSearch]);
 
   useEffect(() => {
     loadTasks();
   }, [loadTasks]);
 
-  // --------------------------------------------------
-  // Auto-dismiss Success Message
-  // --------------------------------------------------
-
   useEffect(() => {
     if (!message) return;
-
     const timer = setTimeout(() => setMessage(""), 3500);
-
     return () => clearTimeout(timer);
   }, [message]);
 
-  // --------------------------------------------------
-  // Filter Tasks
-  // --------------------------------------------------
-
-  const filteredTasks = useMemo(() => {
-    const search = filters.search.trim().toLowerCase();
-
-    return tasks.filter((task) => {
-      const matchesSearch =
-        !search ||
-        task.title?.toLowerCase().includes(search) ||
-        task.description?.toLowerCase().includes(search);
-
-      const matchesPriority =
-        !filters.priority ||
-        task.priority === filters.priority;
-
-      return matchesSearch && matchesPriority;
-    });
-  }, [tasks, filters.search, filters.priority]);
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(total / PAGE_SIZE)
-  );
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const updateFilter = (key, value) => {
-    setFilters((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
-
-    if (key === "status") {
-      setPage(1);
-    }
+    setFilters((prev) => ({ ...prev, [key]: value }));
+    if (key !== "search") setPage(1);
   };
 
   const resetFilters = () => {
-    setFilters({
-      search: "",
-      status: "",
-      priority: "",
-    });
-
+    setFilters({ search: "", status: "", priority: "" });
+    setDebouncedSearch("");
     setPage(1);
   };
-
-  // --------------------------------------------------
-  // Modal Handling
-  // --------------------------------------------------
 
   const openModal = (name, task = null) => {
     setSelectedTask(task);
@@ -186,28 +129,19 @@ export default function TaskPage() {
 
   const closeModal = () => {
     if (saving) return;
-
     setModal("");
     setSelectedTask(null);
   };
 
-  // --------------------------------------------------
-  // Common Action Handler
-  // --------------------------------------------------
-
   const runAction = async (action, successText) => {
     if (saving) return;
-
     setSaving(true);
     setError("");
-
     try {
       await action();
-
       setModal("");
       setSelectedTask(null);
       setMessage(successText);
-
       await loadTasks();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -216,87 +150,52 @@ export default function TaskPage() {
     }
   };
 
-  // --------------------------------------------------
-  // Task Actions
-  // --------------------------------------------------
-
-  const handleSaveTask = async (payload) => {
-    if (selectedTask) {
-      await runAction(
-        () => taskService.updateTask(selectedTask.id, payload),
-        "Task updated successfully."
-      );
-    } else {
-      await runAction(
-        () => taskService.createTask(payload),
-        "Task created successfully."
-      );
-    }
-  };
+  const handleSaveTask = (payload) =>
+    selectedTask
+      ? runAction(
+          () => taskService.updateTask(selectedTask.id, payload),
+          "Task updated successfully."
+        )
+      : runAction(
+          () => taskService.createTask(payload),
+          "Task created successfully."
+        );
 
   const handleAssign = (memberIds) =>
     runAction(
-      () =>
-        taskService.assignTaskMembers(
-          selectedTask.id,
-          memberIds
-        ),
+      () => taskService.assignTaskMembers(selectedTask.id, memberIds),
       "Members assigned successfully."
     );
 
   const handleProgress = (progress) =>
     runAction(
-      () =>
-        taskService.updateTaskProgress(
-          selectedTask.id,
-          progress
-        ),
+      () => taskService.updateTaskProgress(selectedTask.id, progress),
       "Task progress updated."
     );
 
   const handleSubmitTask = (payload) =>
     runAction(
-      () =>
-        taskService.submitTask(
-          selectedTask.id,
-          payload
-        ),
+      () => taskService.submitTask(selectedTask.id, payload),
       "Task submitted for review."
     );
 
   const handleReview = (payload) =>
     runAction(
-      () =>
-        taskService.reviewTask(
-          selectedTask.id,
-          payload
-        ),
+      () => taskService.reviewTask(selectedTask.id, payload),
       payload.decision === "approved"
         ? "Task approved and completed."
         : "Changes requested successfully."
     );
 
-  // --------------------------------------------------
-  // Delete Task
-  // --------------------------------------------------
-
   const handleDelete = async (task) => {
     if (saving) return;
-
-    const confirmed = window.confirm(
-      `Are you sure you want to delete "${task.title}"?`
-    );
-
-    if (!confirmed) return;
+    if (!window.confirm(`Are you sure you want to delete "${task.title}"?`)) return;
 
     setSaving(true);
     setError("");
-
     try {
       await taskService.deleteTask(task.id);
-
       setMessage("Task deleted successfully.");
-
       if (tasks.length === 1 && page > 1) {
         setPage((prev) => prev - 1);
       } else {
@@ -309,40 +208,23 @@ export default function TaskPage() {
     }
   };
 
-  // --------------------------------------------------
-  // Refresh
-  // --------------------------------------------------
-
   const handleRefresh = () => {
-    if (!loading) {
-      loadTasks();
-    }
+    if (!loading) loadTasks();
   };
 
-  // --------------------------------------------------
-  // UI
-  // --------------------------------------------------
+  const startRecord = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const endRecord = Math.min(page * PAGE_SIZE, total);
 
   return (
     <div className="w-full min-w-0 space-y-6">
-
-      {/* Page Header */}
-
       <PageHeader
         title="Task Management"
         description="Manage assignments, track progress, and review submissions."
         icon={ClipboardList}
         actions={
           <>
-            <Button
-              variant="outline"
-              onClick={handleRefresh}
-              disabled={loading}
-            >
-              <RefreshCw
-                size={16}
-                className={loading ? "animate-spin" : ""}
-              />
+            <Button variant="outline" onClick={handleRefresh} disabled={loading}>
+              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
               Refresh
             </Button>
 
@@ -360,12 +242,9 @@ export default function TaskPage() {
         }
       />
 
-      {/* Success Message */}
-
       {message && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600">
           <span>{message}</span>
-
           <Button
             variant="ghost"
             size="sm"
@@ -377,18 +256,12 @@ export default function TaskPage() {
         </div>
       )}
 
-      {/* Error Message */}
-
       {error && (
         <div className="flex items-start justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
           <div className="flex items-start gap-2">
-            <AlertCircle
-              size={18}
-              className="mt-0.5 shrink-0"
-            />
+            <AlertCircle size={18} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
-
           <Button
             variant="ghost"
             size="sm"
@@ -400,14 +273,7 @@ export default function TaskPage() {
         </div>
       )}
 
-      {/* Statistics */}
-
-      <TaskStats
-        tasks={tasks}
-        total={total}
-      />
-
-      {/* Filters */}
+      <TaskStats tasks={tasks} total={total} />
 
       <Card padding="md">
         <TaskFilters
@@ -417,10 +283,8 @@ export default function TaskPage() {
         />
       </Card>
 
-      {/* Task Table */}
-
       <TaskTable
-        tasks={filteredTasks}
+        tasks={tasks}
         loading={loading}
         permissions={permissions}
         onView={(task) => openModal("details", task)}
@@ -430,45 +294,34 @@ export default function TaskPage() {
         onSubmit={(task) => openModal("submit", task)}
         onReview={(task) => openModal("review", task)}
         onDelete={handleDelete}
+        footer={
+          total > 0 && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-[var(--tf-muted)]">
+                Showing{" "}
+                <span className="font-semibold text-[var(--tf-text)]">
+                  {startRecord}–{endRecord}
+                </span>{" "}
+                of{" "}
+                <span className="font-semibold text-[var(--tf-text)]">{total}</span>{" "}
+                tasks
+              </p>
+
+              {totalPages > 1 && (
+                <Pagination
+                  currentPage={page}
+                  totalPages={totalPages}
+                  onPageChange={setPage}
+                />
+              )}
+            </div>
+          )
+        }
       />
 
-      {/* Pagination */}
-
-      {!loading && total > 0 && (
-        <Card padding="md">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-[var(--tf-muted)]">
-              Showing{" "}
-              <span className="font-semibold text-[var(--tf-text)]">
-                {(page - 1) * PAGE_SIZE + 1}–
-                {Math.min(page * PAGE_SIZE, total)}
-              </span>{" "}
-              of{" "}
-              <span className="font-semibold text-[var(--tf-text)]">
-                {total}
-              </span>{" "}
-              tasks
-            </p>
-
-            <Pagination
-              currentPage={page}
-              totalPages={totalPages}
-              onPageChange={setPage}
-            />
-          </div>
-        </Card>
-      )}
-
-      {/* Modals */}
-
       {modal === "details" && (
-        <TaskDetails
-          task={selectedTask}
-          onClose={closeModal}
-          currentUser={user}
-        />
+        <TaskDetails task={selectedTask} onClose={closeModal} currentUser={user} />
       )}
-
       {modal === "form" && (
         <TaskFormModal
           task={selectedTask}
@@ -477,7 +330,6 @@ export default function TaskPage() {
           saving={saving}
         />
       )}
-
       {modal === "assign" && (
         <TaskAssignmentModal
           task={selectedTask}
@@ -486,7 +338,6 @@ export default function TaskPage() {
           saving={saving}
         />
       )}
-
       {modal === "progress" && (
         <TaskProgressModal
           task={selectedTask}
@@ -495,7 +346,6 @@ export default function TaskPage() {
           saving={saving}
         />
       )}
-
       {modal === "submit" && (
         <TaskSubmissionModal
           task={selectedTask}
@@ -504,7 +354,6 @@ export default function TaskPage() {
           saving={saving}
         />
       )}
-
       {modal === "review" && (
         <TaskReviewModal
           task={selectedTask}

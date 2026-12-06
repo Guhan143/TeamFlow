@@ -11,11 +11,23 @@ import {
 import { BriefcaseBusiness } from "lucide-react";
 import Card from "../ui/Card";
 
+const numberFormat = new Intl.NumberFormat("en-IN");
+
+const formatNumber = (value) =>
+  numberFormat.format(Number(value) || 0);
+
 const workloadColors = {
   todo_tasks: "#94A3B8",
   in_progress_tasks: "#0EA5E9",
   review_tasks: "#F59E0B",
   completed_tasks: "#10B981",
+};
+
+const workloadLabels = {
+  todo_tasks: "To Do",
+  in_progress_tasks: "In Progress",
+  review_tasks: "In Review",
+  completed_tasks: "Completed",
 };
 
 const CustomTooltip = ({ active, payload }) => {
@@ -24,16 +36,19 @@ const CustomTooltip = ({ active, payload }) => {
   const member = payload[0].payload;
 
   return (
-    <div className="rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] px-4 py-3 shadow-lg">
-      <p className="font-semibold text-[var(--tf-text)]">{member.member_name}</p>
-      <div className="mt-2 space-y-1 text-sm text-[var(--tf-muted)]">
-        <p>To Do: {member.todo_tasks}</p>
-        <p>In Progress: {member.in_progress_tasks}</p>
-        <p>In Review: {member.review_tasks}</p>
-        <p>Completed: {member.completed_tasks}</p>
-        <p>Overdue: {member.overdue_tasks}</p>
+    <div className="rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] px-4 py-3 shadow-xl">
+      <p className="font-semibold text-[var(--tf-text)]">
+        {member.member_name}
+      </p>
+
+      <div className="mt-3 space-y-1.5 text-xs text-[var(--tf-muted)]">
+        <p>To Do: {formatNumber(member.todo_tasks)}</p>
+        <p>In Progress: {formatNumber(member.in_progress_tasks)}</p>
+        <p>In Review: {formatNumber(member.review_tasks)}</p>
+        <p>Completed: {formatNumber(member.completed_tasks)}</p>
+        <p>Overdue: {formatNumber(member.overdue_tasks)}</p>
         <p className="border-t border-[var(--tf-border)] pt-2 font-semibold text-[var(--tf-text)]">
-          Total: {member.total_tasks}
+          Total: {formatNumber(member.total_tasks)}
         </p>
       </div>
     </div>
@@ -76,33 +91,38 @@ export default function WorkloadAnalytics({ data = [] }) {
             Task status breakdown by member
           </p>
         </div>
-        <div className="rounded-xl bg-[var(--tf-surface-secondary)] p-3">
-          <BriefcaseBusiness className="h-5 w-5 text-[var(--tf-primary)]" />
+
+        <div className="rounded-xl bg-[var(--tf-primary)]/10 p-3 text-[var(--tf-primary)]">
+          <BriefcaseBusiness size={21} />
         </div>
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-[var(--tf-surface-secondary)] p-4">
           <p className="text-xs text-[var(--tf-muted)]">Total workload</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--tf-text)]">
-            {totalWorkload.toLocaleString("en-IN")}
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--tf-text)]">
+            {formatNumber(totalWorkload)}
           </p>
         </div>
+
         <div className="rounded-xl bg-[var(--tf-surface-secondary)] p-4">
           <p className="text-xs text-[var(--tf-muted)]">Overdue tasks</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--tf-danger)]">
-            {totalOverdue.toLocaleString("en-IN")}
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--tf-danger)]">
+            {formatNumber(totalOverdue)}
           </p>
         </div>
       </div>
 
       {chartData.length === 0 ? (
-        <div className="flex h-64 items-center justify-center text-sm text-[var(--tf-muted)]">
-          No workload data available
+        <div className="mt-5 flex h-64 flex-col items-center justify-center rounded-xl bg-[var(--tf-surface-secondary)]">
+          <BriefcaseBusiness size={30} className="text-[var(--tf-muted)]" />
+          <p className="mt-3 text-sm text-[var(--tf-muted)]">
+            No workload data available
+          </p>
         </div>
       ) : (
         <>
-          <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2">
+          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-3">
             {Object.entries(workloadColors).map(([key, color]) => (
               <div key={key} className="flex items-center gap-2">
                 <span
@@ -110,19 +130,14 @@ export default function WorkloadAnalytics({ data = [] }) {
                   style={{ backgroundColor: color }}
                 />
                 <span className="text-xs text-[var(--tf-muted)]">
-                  {{
-                    todo_tasks: "To Do",
-                    in_progress_tasks: "In Progress",
-                    review_tasks: "In Review",
-                    completed_tasks: "Completed",
-                  }[key]}
+                  {workloadLabels[key]}
                 </span>
               </div>
             ))}
           </div>
 
           <div
-            className="mt-4 w-full"
+            className="mt-5 w-full"
             style={{ height: Math.max(280, chartData.length * 58) }}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -152,7 +167,10 @@ export default function WorkloadAnalytics({ data = [] }) {
                   axisLine={false}
                   tickLine={false}
                 />
-                <Tooltip content={<CustomTooltip />} cursor={{ fill: "var(--tf-surface-secondary)" }} />
+                <Tooltip
+                  content={<CustomTooltip />}
+                  cursor={{ fill: "var(--tf-surface-secondary)" }}
+                />
                 <Bar
                   dataKey="todo_tasks"
                   stackId="workload"

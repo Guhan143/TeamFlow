@@ -5,7 +5,6 @@ import { Layers, Plus, RefreshCw } from "lucide-react";
 // Shared components
 import PageHeader from "../../components/common/PageHeader";
 import Button from "../../components/ui/Button";
-import Card from "../../components/ui/Card";
 
 // Allocation components
 import AllocationStats from "../../components/allocations/AllocationStats";
@@ -27,6 +26,7 @@ import projectService from "../../services/projectService";
 import { getTeams } from "../../services/teamService";
 import { usersService } from "../../services/usersService";
 import resourceRequestService from "../../services/resourceRequestService";
+import { getSkills } from "../../services/skillService";
 
 // Store
 import { useAuthStore } from "../../stores/authStore";
@@ -72,7 +72,8 @@ const getId = (value) => {
 const getProjectName = (project) =>
   project?.name || project?.project_name || project?.title || "";
 
-const getTeamName = (team) => team?.name || team?.team_name || "";
+const getTeamName = (team) =>
+  team?.name || team?.team_name || "";
 
 const getMemberName = (member) =>
   member?.full_name ||
@@ -92,28 +93,45 @@ export default function AllocationPage() {
 
   const canManage = ["admin", "team_manager"].includes(role);
 
+  // -----------------------------------------
   // Main data
+  // -----------------------------------------
+
   const [allocations, setAllocations] = useState([]);
   const [projects, setProjects] = useState([]);
   const [teams, setTeams] = useState([]);
   const [users, setUsers] = useState([]);
   const [resourceRequests, setResourceRequests] = useState([]);
+  const [skills, setSkills] = useState([]);
 
+  // -----------------------------------------
   // Filters
+  // -----------------------------------------
+
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
 
+  // -----------------------------------------
   // Loading states
+  // -----------------------------------------
+
   const [loading, setLoading] = useState(true);
   const [formDataLoading, setFormDataLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [releasing, setReleasing] = useState(false);
 
+  // -----------------------------------------
   // Notifications
+  // -----------------------------------------
+
   const [error, setError] = useState("");
+  const [allocationError, setAllocationError] = useState("");
   const [success, setSuccess] = useState("");
 
+  // -----------------------------------------
   // Modal states
+  // -----------------------------------------
+
   const [showForm, setShowForm] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [showRelease, setShowRelease] = useState(false);
@@ -127,7 +145,7 @@ export default function AllocationPage() {
   const fetchAllocations = useCallback(async () => {
     try {
       setLoading(true);
-      setError("");
+      setAllocationError("");
 
       const response = await getAllocations({
         skip: 0,
@@ -138,7 +156,7 @@ export default function AllocationPage() {
     } catch (err) {
       console.error("Allocation fetch error:", err);
 
-      setError(
+      setAllocationError(
         err.response?.data?.detail ||
           err.response?.data?.message ||
           "Failed to load allocation records."
@@ -157,12 +175,14 @@ export default function AllocationPage() {
 
     try {
       setFormDataLoading(true);
+      setError("");
 
       const [
         projectResponse,
         teamResponse,
         userResponse,
         requestResponse,
+        skillResponse,
       ] = await Promise.all([
         projectService.getProjects({
           skip: 0,
@@ -186,16 +206,24 @@ export default function AllocationPage() {
           skip: 0,
           limit: 100,
         }),
+
+        getSkills({
+          is_active: true,
+          skip: 0,
+          limit: 100,
+        }),
       ]);
 
       const projectList = normalizeList(projectResponse, "projects");
       const teamList = normalizeList(teamResponse, "teams");
       const userList = normalizeList(userResponse, "users");
       const requestList = normalizeList(requestResponse, "requests");
+      const skillList = normalizeList(skillResponse, "skills");
 
       setProjects(projectList);
       setTeams(teamList);
       setUsers(userList);
+      setSkills(skillList);
 
       // Only approved requests can be allocated.
       setResourceRequests(
@@ -261,9 +289,7 @@ export default function AllocationPage() {
       const matchesSearch =
         !searchValue ||
         searchableValues.some((value) =>
-          String(value || "")
-            .toLowerCase()
-            .includes(searchValue)
+          String(value || "").toLowerCase().includes(searchValue)
         );
 
       const matchesStatus =
@@ -288,7 +314,10 @@ export default function AllocationPage() {
       setShowForm(false);
       setSuccess("Allocation created successfully.");
 
-      await Promise.all([fetchAllocations(), fetchFormData()]);
+      await Promise.all([
+        fetchAllocations(),
+        fetchFormData(),
+      ]);
     } catch (err) {
       console.error("Create allocation error:", err);
 
@@ -455,7 +484,7 @@ export default function AllocationPage() {
         </div>
       )}
 
-      {/* Error Notification */}
+      {/* General Error Notification */}
       {error && (
         <div
           role="alert"
@@ -476,15 +505,13 @@ export default function AllocationPage() {
       <AllocationStats allocations={allocations} />
 
       {/* Filters */}
-      <Card padding="md">
-        <AllocationFilters
-          search={search}
-          setSearch={setSearch}
-          status={status}
-          setStatus={setStatus}
-          onReset={resetFilters}
-        />
-      </Card>
+      <AllocationFilters
+        search={search}
+        setSearch={setSearch}
+        status={status}
+        setStatus={setStatus}
+        onReset={resetFilters}
+      />
 
       {/* Allocation Table */}
       <AllocationTable
@@ -492,6 +519,8 @@ export default function AllocationPage() {
         projects={projects}
         teams={teams}
         loading={loading}
+        error={allocationError}
+        onRetry={fetchAllocations}
         onView={openDetails}
         onRelease={openRelease}
         canManage={canManage}
@@ -511,6 +540,7 @@ export default function AllocationPage() {
           teams={teams}
           users={users}
           resourceRequests={resourceRequests}
+          skills={skills}
           loading={submitting || formDataLoading}
         />
       )}

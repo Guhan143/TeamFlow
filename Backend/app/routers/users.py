@@ -3,7 +3,10 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.core.dependencies import require_admin
+from app.core.dependencies import (
+    require_admin,
+    get_current_user
+)
 
 from app.schemas.user import (
     AdminUserCreate,
@@ -11,6 +14,8 @@ from app.schemas.user import (
     UserStatusUpdate,
     UserResponse,
     UserDetailsResponse,
+    UserProfileUpdate,
+    UserProfileResponse,
     ManagedUserRole
 )
 
@@ -19,8 +24,13 @@ from app.services.user_service import (
     list_users,
     get_managed_user,
     update_user,
-    update_user_status
+    update_user_status,
+    get_current_user_profile,
+    update_current_user_profile
 )
+
+
+from app.models.user import UserRole
 
 
 # =========================================
@@ -59,7 +69,7 @@ def create_managed_user(
 
 @router.get("")
 def get_all_users(
-    role: Optional[ManagedUserRole] = Query(
+    role: Optional[UserRole] = Query(
         default=None
     ),
     is_active: Optional[bool] = Query(
@@ -143,4 +153,40 @@ def change_user_status(
     return update_user_status(
         user_id,
         status_data
+    )
+
+
+# =========================================
+# GET CURRENT USER PROFILE - ALL ROLES
+# =========================================
+
+@router.get(
+    "/me/profile",
+    response_model=UserProfileResponse
+)
+def get_my_profile(
+    current_user: dict = Depends(get_current_user)
+):
+
+    return get_current_user_profile(
+        current_user
+    )
+
+
+# =========================================
+# UPDATE CURRENT USER PROFILE - ALL ROLES
+# =========================================
+
+@router.patch(
+    "/me/profile",
+    response_model=UserProfileResponse
+)
+def update_my_profile(
+    profile_data: UserProfileUpdate,
+    current_user: dict = Depends(get_current_user)
+):
+
+    return update_current_user_profile(
+        current_user,
+        profile_data
     )

@@ -18,16 +18,16 @@ export default function SkeletonTable({
 }) {
   const columnArray = Array.from(
     { length: columns },
-    (_, index) => index
+    (_, index) => index,
   );
 
   const rowArray = Array.from(
     { length: rows },
-    (_, index) => index
+    (_, index) => index,
   );
 
   return (
-    <TableContainer>
+    <TableContainer className="tf-anim-fade">
       <Table aria-label="Loading table">
         {showHeader && (
           <TableHeader>

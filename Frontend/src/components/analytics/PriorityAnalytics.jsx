@@ -26,7 +26,7 @@ const CustomTooltip = ({ active, payload }) => {
   const item = payload[0].payload;
 
   return (
-    <div className="rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] px-4 py-3 shadow-lg">
+    <div className="rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] px-4 py-3 shadow-xl">
       <p className="text-sm font-semibold text-[var(--tf-text)]">
         {item.label}
       </p>
@@ -65,21 +65,26 @@ export default function PriorityAnalytics({ data }) {
           </p>
         </div>
 
-        <div className="rounded-xl bg-[var(--tf-surface-secondary)] p-3">
-          <Target className="h-5 w-5 text-[var(--tf-primary)]" />
+        <div className="rounded-xl bg-[var(--tf-primary)]/10 p-3 text-[var(--tf-primary)]">
+          <Target size={21} />
         </div>
       </div>
 
-      <div className="mt-5 rounded-xl bg-[var(--tf-surface-secondary)] p-4">
-        <p className="text-sm text-[var(--tf-muted)]">Total prioritized tasks</p>
-        <p className="mt-1 text-2xl font-bold text-[var(--tf-text)]">
+      <div className="mt-5 rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface-secondary)] p-4">
+        <p className="text-sm text-[var(--tf-muted)]">
+          Total prioritized tasks
+        </p>
+        <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--tf-text)]">
           {total.toLocaleString("en-IN")}
         </p>
       </div>
 
       {total === 0 ? (
-        <div className="flex h-64 items-center justify-center text-sm text-[var(--tf-muted)]">
-          No priority data available
+        <div className="mt-5 flex h-64 flex-col items-center justify-center rounded-xl bg-[var(--tf-surface-secondary)]">
+          <Target size={30} className="text-[var(--tf-muted)]" />
+          <p className="mt-3 text-sm text-[var(--tf-muted)]">
+            No priority data available
+          </p>
         </div>
       ) : (
         <>
@@ -111,7 +116,10 @@ export default function PriorityAnalytics({ data }) {
                   axisLine={false}
                   tickLine={false}
                 />
-                <Tooltip content={<CustomTooltip />} cursor={{ fill: "var(--tf-surface-secondary)" }} />
+                <Tooltip
+                  content={<CustomTooltip />}
+                  cursor={{ fill: "var(--tf-surface-secondary)" }}
+                />
                 <Bar dataKey="count" radius={[0, 7, 7, 0]} barSize={22}>
                   {chartData.map((item) => (
                     <Cell key={item.key} fill={item.color} />
@@ -121,17 +129,20 @@ export default function PriorityAnalytics({ data }) {
             </ResponsiveContainer>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="mt-5 grid grid-cols-2 gap-4 border-t border-[var(--tf-border)] pt-5 sm:grid-cols-3">
             {chartData.map((item) => (
-              <div key={item.key} className="flex items-center gap-2">
+              <div key={item.key} className="flex min-w-0 items-start gap-2">
                 <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: item.color }}
                 />
                 <div className="min-w-0">
                   <p className="text-xs text-[var(--tf-muted)]">{item.label}</p>
-                  <p className="text-sm font-semibold text-[var(--tf-text)]">
-                    {item.count} <span className="font-normal text-[var(--tf-muted)]">({item.percentage}%)</span>
+                  <p className="mt-1 text-sm font-semibold tabular-nums text-[var(--tf-text)]">
+                    {item.count}
+                    <span className="ml-1 font-normal text-[var(--tf-muted)]">
+                      ({item.percentage}%)
+                    </span>
                   </p>
                 </div>
               </div>

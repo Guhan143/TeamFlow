@@ -6,8 +6,8 @@ export default function Skeleton({ className }) {
     <div
       aria-hidden="true"
       className={cn(
-        "animate-pulse rounded-md bg-[var(--tf-surface-secondary)]",
-        className
+        "tf-skeleton rounded-md",
+        className,
       )}
     />
   );

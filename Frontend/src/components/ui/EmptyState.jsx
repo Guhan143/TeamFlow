@@ -8,12 +8,12 @@ export default function EmptyState({
   action,
 }) {
   return (
-    <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
-      <div className="rounded-2xl bg-[var(--tf-surface-secondary)] p-4 text-[var(--tf-muted)]">
-        <Icon size={28} />
+    <div className="tf-anim-up flex flex-col items-center justify-center px-5 py-14 text-center">
+      <div className="rounded-2xl bg-[var(--tf-primary)]/10 p-4 text-[var(--tf-primary)] transition-transform duration-300 hover:scale-110 hover:rotate-3">
+        <Icon size={28} strokeWidth={1.8} />
       </div>
 
-      <h3 className="mt-4 text-sm font-semibold">
+      <h3 className="mt-4 text-sm font-bold text-[var(--tf-text)]">
         {title}
       </h3>
 
@@ -21,7 +21,7 @@ export default function EmptyState({
         {description}
       </p>
 
-      {action && <div className="mt-4">{action}</div>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }

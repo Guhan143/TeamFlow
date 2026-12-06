@@ -1,6 +1,11 @@
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, RefreshCw, X, ChartNoAxesCombined } from "lucide-react";
+import {
+  AlertCircle,
+  RefreshCw,
+  X,
+  ChartNoAxesCombined,
+} from "lucide-react";
 
 import PageHeader from "../../components/common/PageHeader";
 import Button from "../../components/ui/Button";
@@ -37,11 +42,7 @@ const getErrorMessage = (error, fallback) => {
     return detail.map((item) => item.msg).join(", ");
   }
 
-  return (
-    error?.response?.data?.message ||
-    error?.message ||
-    fallback
-  );
+  return error?.response?.data?.message || error?.message || fallback;
 };
 
 export default function AnalyticsPage() {
@@ -53,10 +54,6 @@ export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-
-  // --------------------------------------------------
-  // Fetch Analytics
-  // --------------------------------------------------
 
   const fetchAnalytics = useCallback(
     async (isRefresh = false) => {
@@ -124,10 +121,7 @@ export default function AnalyticsPage() {
         }
       } catch (err) {
         setError(
-          getErrorMessage(
-            err,
-            "Unable to load analytics information."
-          )
+          getErrorMessage(err, "Unable to load analytics information.")
         );
       } finally {
         setLoading(false);
@@ -141,10 +135,6 @@ export default function AnalyticsPage() {
     fetchAnalytics();
   }, [fetchAnalytics]);
 
-  // --------------------------------------------------
-  // Analytics Data
-  // --------------------------------------------------
-
   const role = analytics.overview?.role || "member";
 
   const priorityData =
@@ -155,55 +145,56 @@ export default function AnalyticsPage() {
 
   const hasAnalyticsData = Boolean(
     analytics.overview ||
-    analytics.tasks ||
-    analytics.projects ||
-    analytics.teams.length ||
-    analytics.members.length ||
-    analytics.workload.length ||
-    analytics.trends.length
+      analytics.tasks ||
+      analytics.projects ||
+      analytics.teams.length ||
+      analytics.members.length ||
+      analytics.workload.length ||
+      analytics.trends.length
   );
 
-  // --------------------------------------------------
-  // Initial Loading
-  // --------------------------------------------------
-
+  // Initial loading
   if (loading && !hasAnalyticsData) {
     return (
-      <div className="flex min-h-[55vh] flex-col items-center justify-center gap-3">
-        <RefreshCw
-          size={28}
-          className="animate-spin text-[var(--tf-primary)]"
-        />
+      <div className="flex min-h-[55vh] flex-col items-center justify-center gap-4">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--tf-primary)]/10">
+          <RefreshCw
+            size={25}
+            className="animate-spin text-[var(--tf-primary)]"
+          />
+        </div>
 
-        <p className="text-sm text-[var(--tf-muted)]">
-          Loading analytics...
-        </p>
+        <div className="text-center">
+          <p className="font-semibold text-[var(--tf-text)]">
+            Loading analytics
+          </p>
+          <p className="mt-1 text-sm text-[var(--tf-muted)]">
+            Preparing your workspace insights...
+          </p>
+        </div>
       </div>
     );
   }
 
-  // --------------------------------------------------
-  // Full Page Error
-  // --------------------------------------------------
-
+  // Full page error
   if (!hasAnalyticsData && error) {
     return (
       <div className="w-full min-w-0">
         <Card padding="lg">
-          <div className="flex flex-col items-center gap-4 py-6 text-center">
-            <div className="rounded-xl bg-[var(--tf-danger)]/10 p-4">
+          <div className="flex flex-col items-center gap-4 py-8 text-center">
+            <div className="rounded-2xl bg-[var(--tf-danger)]/10 p-4">
               <AlertCircle
-                size={28}
+                size={30}
                 className="text-[var(--tf-danger)]"
               />
             </div>
 
             <div>
-              <h3 className="font-semibold text-[var(--tf-text)]">
+              <h3 className="text-lg font-semibold text-[var(--tf-text)]">
                 Analytics could not be loaded
               </h3>
 
-              <p className="mt-2 text-sm text-[var(--tf-muted)]">
+              <p className="mt-2 max-w-md text-sm text-[var(--tf-muted)]">
                 {error}
               </p>
             </div>
@@ -223,15 +214,9 @@ export default function AnalyticsPage() {
     );
   }
 
-  // --------------------------------------------------
-  // Analytics Page
-  // --------------------------------------------------
-
   return (
     <div className="w-full min-w-0 space-y-6">
-
       {/* Page Header */}
-
       <PageHeader
         title="Analytics"
         description="Monitor workspace performance, project progress, team productivity and workload."
@@ -249,29 +234,25 @@ export default function AnalyticsPage() {
         }
       />
 
-      {/* Analytics Filters */}
-
-      <Card padding="md">
-        <AnalyticsFilters
-          period={period}
-          days={days}
-          onPeriodChange={setPeriod}
-          onDaysChange={setDays}
-        />
-      </Card>
+      {/* Filters */}
+      <AnalyticsFilters
+        period={period}
+        days={days}
+        onPeriodChange={setPeriod}
+        onDaysChange={setDays}
+      />
 
       {/* Partial API Error */}
-
       {error && (
         <div className="flex items-start justify-between gap-3 rounded-xl border border-[var(--tf-danger)]/30 bg-[var(--tf-danger)]/5 p-4">
-          <div className="flex items-start gap-3">
+          <div className="flex min-w-0 items-start gap-3">
             <AlertCircle
               size={18}
               className="mt-0.5 shrink-0 text-[var(--tf-danger)]"
             />
 
-            <div>
-              <p className="text-sm font-medium text-[var(--tf-danger)]">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[var(--tf-danger)]">
                 Some analytics data could not be loaded
               </p>
 
@@ -285,58 +266,117 @@ export default function AnalyticsPage() {
             variant="ghost"
             size="sm"
             onClick={() => setError("")}
-            aria-label="Dismiss error message"
           >
             <X size={16} />
           </Button>
         </div>
       )}
 
-      {/* Overview KPI Cards */}
-
+      {/* Overview */}
       {analytics.overview && (
-        <AnalyticsOverview data={analytics.overview} />
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--tf-text)]">
+              Workspace Overview
+            </h2>
+            <p className="mt-1 text-sm text-[var(--tf-muted)]">
+              Key performance indicators
+            </p>
+          </div>
+
+          <AnalyticsOverview data={analytics.overview} />
+        </section>
       )}
 
       {/* Task and Project Analytics */}
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--tf-text)]">
+            Task & Project Insights
+          </h2>
+          <p className="mt-1 text-sm text-[var(--tf-muted)]">
+            Understand task distribution and project progress
+          </p>
+        </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
-        {analytics.tasks && (
-          <TaskAnalytics data={analytics.tasks} />
-        )}
+        <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
+          {analytics.tasks && (
+            <TaskAnalytics data={analytics.tasks} />
+          )}
 
-        {analytics.projects && (
-          <ProjectAnalytics data={analytics.projects} />
-        )}
-      </div>
+          {analytics.projects && (
+            <ProjectAnalytics data={analytics.projects} />
+          )}
+        </div>
+      </section>
 
       {/* Priority and Trends */}
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--tf-text)]">
+            Activity & Priority
+          </h2>
+          <p className="mt-1 text-sm text-[var(--tf-muted)]">
+            Task creation trends and priority distribution
+          </p>
+        </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
-        <PriorityAnalytics data={priorityData} />
+        <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
+          <PriorityAnalytics data={priorityData} />
 
-        <AnalyticsTrends
-          data={analytics.trends}
-          period={period}
-        />
-      </div>
+          <AnalyticsTrends
+            data={analytics.trends}
+            period={period}
+          />
+        </div>
+      </section>
 
       {/* Team Performance */}
-
       {role !== "member" && (
-        <TeamPerformance data={analytics.teams} />
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--tf-text)]">
+              Team Performance
+            </h2>
+            <p className="mt-1 text-sm text-[var(--tf-muted)]">
+              Compare team productivity and completion rates
+            </p>
+          </div>
+
+          <TeamPerformance data={analytics.teams} />
+        </section>
       )}
 
       {/* Member Performance */}
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--tf-text)]">
+            {role === "member" ? "My Performance" : "Member Performance"}
+          </h2>
+          <p className="mt-1 text-sm text-[var(--tf-muted)]">
+            Task completion and individual productivity
+          </p>
+        </div>
 
-      <MemberPerformance
-        data={analytics.members}
-        role={role}
-      />
+        <MemberPerformance
+          data={analytics.members}
+          role={role}
+        />
+      </section>
 
-      {/* Workload Distribution */}
+      {/* Workload */}
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--tf-text)]">
+            Workload Distribution
+          </h2>
+          <p className="mt-1 text-sm text-[var(--tf-muted)]">
+            Understand how tasks are distributed across members
+          </p>
+        </div>
 
-      <WorkloadAnalytics data={analytics.workload} />
+        <WorkloadAnalytics data={analytics.workload} />
+      </section>
     </div>
   );
 }
