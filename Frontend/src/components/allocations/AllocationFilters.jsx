@@ -1,4 +1,5 @@
 
+import { useCallback } from "react";
 import FilterBar from "../ui/FilterBar";
 
 export default function AllocationFilters({
@@ -21,10 +22,18 @@ export default function AllocationFilters({
     },
   ];
 
-  const handleFilterChange = (nextValues) => {
-    setSearch(nextValues.search ?? "");
-    setStatus(nextValues.status ?? "all");
-  };
+  const handleFilterChange = useCallback(
+    (key, value) => {
+      if (key === "search") {
+        setSearch(value);
+      }
+
+      if (key === "status") {
+        setStatus(value);
+      }
+    },
+    [setSearch, setStatus]
+  );
 
   return (
     <FilterBar
