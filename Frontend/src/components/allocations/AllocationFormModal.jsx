@@ -1,60 +1,15 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Layers, Plus, RefreshCw } from "lucide-react";
-
-// Shared components
-import PageHeader from "../../components/common/PageHeader";
-import Button from "../../components/ui/Button";
-import Card from "../../components/ui/Card";
-
-// Allocation components
-import AllocationStats from "../../components/allocations/AllocationStats";
-import AllocationFilters from "../../components/allocations/AllocationFilters";
-import AllocationTable from "../../components/allocations/AllocationTable";
-import AllocationDetails from "../../components/allocations/AllocationDetails";
-import AllocationFormModal from "../../components/allocations/AllocationFormModal";
-import AllocationReleaseModal from "../../components/allocations/AllocationReleaseModal";
-
-// Allocation services
+import { useEffect, useMemo, useState } from "react";
 import {
-  getAllocations,
-  createAllocation,
-  releaseAllocation,
-} from "../../services/allocationService";
-
-// Other services
-import projectService from "../../services/projectService";
-import { getTeams } from "../../services/teamService";
-import { usersService } from "../../services/usersService";
-import resourceRequestService from "../../services/resourceRequestService";
-import { getSkills } from "../../services/skillService";
-
-// Store
-import { useAuthStore } from "../../stores/authStore";
-
-// -----------------------------------------
-// Normalize API response
-// -----------------------------------------
-
-const normalizeList = (response, key) => {
-  if (Array.isArray(response)) return response;
-
-  if (Array.isArray(response?.[key])) return response[key];
-
-  if (Array.isArray(response?.items)) return response.items;
-
-  if (Array.isArray(response?.data?.[key])) {
-    return response.data[key];
-  }
-
-  if (Array.isArray(response?.data?.items)) {
-    return response.data.items;
-  }
-
-  if (Array.isArray(response?.data)) return response.data;
-
-  return [];
-};
+  X,
+  Plus,
+  Users,
+  FileText,
+  FolderKanban,
+  UsersRound,
+  Search,
+  CheckCircle2,
+} from "lucide-react";
 
 // -----------------------------------------
 // Helpers
@@ -70,361 +25,359 @@ const getId = (value) => {
   return String(value);
 };
 
+const getName = (item) =>
+  item?.full_name ||
+  item?.name ||
+  item?.username ||
+  item?.email ||
+  "Unknown";
+
 const getProjectName = (project) =>
-  project?.name || project?.project_name || project?.title || "";
+  project?.name ||
+  project?.project_name ||
+  project?.title ||
+  "Unnamed Project";
 
-const getTeamName = (team) => team?.name || team?.team_name || "";
+const getTeamName = (team) =>
+  team?.name ||
+  team?.team_name ||
+  "Unnamed Team";
 
-const getMemberName = (member) =>
-  member?.full_name ||
-  member?.name ||
-  member?.username ||
-  member?.email ||
-  "";
+const getSkills = (member) => {
+  const skills = member?.skill_ids || member?.skills || [];
+
+  return skills.map((skill) => {
+    if (typeof skill === "object") return getId(skill);
+    return String(skill);
+  });
+};
 
 // -----------------------------------------
-// Page
+// Component
 // -----------------------------------------
 
-export default function AllocationPage() {
-  // Authentication and permissions
-  const user = useAuthStore((state) => state.user);
-  const role = user?.role?.toLowerCase();
+export default function AllocationFormModal({
+  open,
+  onClose,
+  onSubmit,
+  projects = [],
+  teams = [],
+  users = [],
+  resourceRequests = [],
+  loading = false,
+}) {
+  const initialForm = {
+    resource_request_id: "",
+    project_id: "",
+    team_id: "",
+    member_ids: [],
+    notes: "",
+  };
 
-  const canManage = ["admin", "team_manager"].includes(role);
-
-  // -----------------------------------------
-  // Main data
-  // -----------------------------------------
-
-  const [allocations, setAllocations] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [teams, setTeams] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [resourceRequests, setResourceRequests] = useState([]);
-  const [skills, setSkills] = useState([]);
-
-  // -----------------------------------------
-  // Filters
-  // -----------------------------------------
-
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("all");
-
-  // -----------------------------------------
-  // Loading states
-  // -----------------------------------------
-
-  const [loading, setLoading] = useState(true);
-  const [formDataLoading, setFormDataLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [releasing, setReleasing] = useState(false);
-
-  // -----------------------------------------
-  // Notifications
-  // -----------------------------------------
-
+  const [form, setForm] = useState(initialForm);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [memberSearch, setMemberSearch] = useState("");
 
   // -----------------------------------------
-  // Modal states
-  // -----------------------------------------
-
-  const [showForm, setShowForm] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
-  const [showRelease, setShowRelease] = useState(false);
-
-  const [selectedAllocation, setSelectedAllocation] = useState(null);
-
-  // -----------------------------------------
-  // Fetch allocations
-  // -----------------------------------------
-
-  const fetchAllocations = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await getAllocations({
-        skip: 0,
-        limit: 100,
-      });
-
-      setAllocations(normalizeList(response, "allocations"));
-    } catch (err) {
-      console.error("Allocation fetch error:", err);
-
-      setError(
-        err.response?.data?.detail ||
-          err.response?.data?.message ||
-          "Failed to load allocation records."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // -----------------------------------------
-  // Fetch form dropdown data
-  // -----------------------------------------
-
-  const fetchFormData = useCallback(async () => {
-    if (!canManage) return;
-
-    try {
-      setFormDataLoading(true);
-      setError("");
-
-      const [
-        projectResponse,
-        teamResponse,
-        userResponse,
-        requestResponse,
-        skillResponse,
-      ] = await Promise.all([
-        projectService.getProjects({
-          skip: 0,
-          limit: 100,
-        }),
-
-        getTeams({
-          skip: 0,
-          limit: 100,
-          is_active: true,
-        }),
-
-        usersService.getUsers({
-          role: "member",
-          is_active: true,
-          skip: 0,
-          limit: 100,
-        }),
-
-        resourceRequestService.getResourceRequests({
-          skip: 0,
-          limit: 100,
-        }),
-
-        getSkills({
-          is_active: true,
-          skip: 0,
-          limit: 100,
-        }),
-      ]);
-
-      // Normalize API responses
-      const projectList = normalizeList(projectResponse, "projects");
-      const teamList = normalizeList(teamResponse, "teams");
-      const userList = normalizeList(userResponse, "users");
-      const requestList = normalizeList(requestResponse, "requests");
-      const skillList = normalizeList(skillResponse, "skills");
-
-      // Update states
-      setProjects(projectList);
-      setTeams(teamList);
-      setUsers(userList);
-      setSkills(skillList);
-
-      // Only approved requests can be allocated.
-      setResourceRequests(
-        requestList.filter(
-          (request) => request.status?.toLowerCase() === "approved"
-        )
-      );
-
-      console.log("Loaded allocation skills:", skillList);
-    } catch (err) {
-      console.error("Allocation form data error:", err);
-
-      setError(
-        err.response?.data?.detail ||
-          err.response?.data?.message ||
-          "Failed to load allocation form data."
-      );
-    } finally {
-      setFormDataLoading(false);
-    }
-  }, [canManage]);
-
-  // -----------------------------------------
-  // Initial loading
+  // Reset form
   // -----------------------------------------
 
   useEffect(() => {
-    fetchAllocations();
-    fetchFormData();
-  }, [fetchAllocations, fetchFormData]);
-
-  // -----------------------------------------
-  // Filter allocations
-  // -----------------------------------------
-
-  const filteredAllocations = useMemo(() => {
-    const searchValue = search.trim().toLowerCase();
-
-    return allocations.filter((item) => {
-      const project = projects.find(
-        (entry) => getId(entry) === getId(item.project_id)
-      );
-
-      const team = teams.find(
-        (entry) => getId(entry) === getId(item.team_id)
-      );
-
-      const memberNames = (item.member_ids || [])
-        .map((memberId) => {
-          const member = users.find(
-            (entry) => getId(entry) === getId(memberId)
-          );
-
-          return getMemberName(member);
-        })
-        .join(" ");
-
-      const searchableValues = [
-        item.allocation_number,
-        getProjectName(project),
-        getTeamName(team),
-        memberNames,
-      ];
-
-      const matchesSearch =
-        !searchValue ||
-        searchableValues.some((value) =>
-          String(value || "")
-            .toLowerCase()
-            .includes(searchValue)
-        );
-
-      const matchesStatus =
-        status === "all" || item.status?.toLowerCase() === status;
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [allocations, projects, teams, users, search, status]);
-
-  // -----------------------------------------
-  // Create allocation
-  // -----------------------------------------
-
-  const handleCreate = async (formData) => {
-    try {
-      setSubmitting(true);
+    if (open) {
+      setForm(initialForm);
       setError("");
-      setSuccess("");
-
-      await createAllocation(formData);
-
-      setShowForm(false);
-      setSuccess("Allocation created successfully.");
-
-      await Promise.all([
-        fetchAllocations(),
-        fetchFormData(),
-      ]);
-    } catch (err) {
-      console.error("Create allocation error:", err);
-
-      // Let the form display backend validation errors.
-      throw err;
-    } finally {
-      setSubmitting(false);
+      setMemberSearch("");
     }
+  }, [open]);
+
+  // -----------------------------------------
+  // Approved resource requests
+  // -----------------------------------------
+
+  const approvedRequests = useMemo(
+    () =>
+      resourceRequests.filter(
+        (request) => request.status?.toLowerCase() === "approved"
+      ),
+    [resourceRequests]
+  );
+
+  // -----------------------------------------
+  // Selected request
+  // -----------------------------------------
+
+  const selectedRequest = useMemo(
+    () =>
+      approvedRequests.find(
+        (request) => getId(request) === form.resource_request_id
+      ),
+    [approvedRequests, form.resource_request_id]
+  );
+
+  // -----------------------------------------
+  // Selected project
+  // -----------------------------------------
+
+  const selectedProject = useMemo(
+    () =>
+      projects.find(
+        (project) => getId(project) === form.project_id
+      ),
+    [projects, form.project_id]
+  );
+
+  // -----------------------------------------
+  // Available teams
+  // -----------------------------------------
+
+  const availableTeams = useMemo(() => {
+    if (!selectedProject) return [];
+
+    const projectTeamIds = (
+      selectedProject.team_ids || []
+    ).map(getId);
+
+    return teams.filter((team) => {
+      const isActive =
+        team.is_active !== false && team.is_deleted !== true;
+
+      return isActive && projectTeamIds.includes(getId(team));
+    });
+  }, [teams, selectedProject]);
+
+  // -----------------------------------------
+  // Active members
+  // -----------------------------------------
+
+  const activeMembers = useMemo(
+    () =>
+      users.filter(
+        (user) =>
+          user.role?.toLowerCase() === "member" &&
+          user.is_active !== false &&
+          user.is_deleted !== true
+      ),
+    [users]
+  );
+
+  // -----------------------------------------
+  // Member search
+  // -----------------------------------------
+
+  const filteredMembers = useMemo(() => {
+    const value = memberSearch.trim().toLowerCase();
+
+    if (!value) return activeMembers;
+
+    return activeMembers.filter(
+      (member) =>
+        getName(member).toLowerCase().includes(value) ||
+        member.email?.toLowerCase().includes(value)
+    );
+  }, [activeMembers, memberSearch]);
+
+  // -----------------------------------------
+  // Selected members
+  // -----------------------------------------
+
+  const selectedMembers = useMemo(
+    () =>
+      activeMembers.filter((member) =>
+        form.member_ids.includes(getId(member))
+      ),
+    [activeMembers, form.member_ids]
+  );
+
+  // -----------------------------------------
+  // Required skill coverage
+  // -----------------------------------------
+
+  const requiredSkills = useMemo(
+    () => (selectedRequest?.skill_ids || []).map(getId),
+    [selectedRequest]
+  );
+
+  const coveredSkills = useMemo(() => {
+    const skillSet = new Set();
+
+    selectedMembers.forEach((member) => {
+      getSkills(member).forEach((skill) => skillSet.add(skill));
+    });
+
+    return skillSet;
+  }, [selectedMembers]);
+
+  const missingSkills = requiredSkills.filter(
+    (skill) => !coveredSkills.has(skill)
+  );
+
+  const skillsCovered = missingSkills.length === 0;
+
+  // -----------------------------------------
+  // Update form
+  // -----------------------------------------
+
+  const updateField = (field, value) => {
+    setForm((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+
+    setError("");
   };
 
   // -----------------------------------------
-  // Release allocation
+  // Request change
   // -----------------------------------------
 
-  const handleRelease = async () => {
-    if (!selectedAllocation) return;
+  const handleRequestChange = (requestId) => {
+    const request = approvedRequests.find(
+      (item) => getId(item) === requestId
+    );
 
-    const allocationId =
-      selectedAllocation.id || selectedAllocation._id;
+    setForm((previous) => ({
+      ...previous,
+      resource_request_id: requestId,
+      project_id: getId(request?.project_id),
+      team_id: "",
+      member_ids: [],
+    }));
 
-    if (!allocationId) {
-      setError("Invalid allocation ID.");
+    setError("");
+    setMemberSearch("");
+  };
+
+  // -----------------------------------------
+  // Team change
+  // -----------------------------------------
+
+  const handleTeamChange = (teamId) => {
+    setForm((previous) => ({
+      ...previous,
+      team_id: teamId,
+      member_ids: [],
+    }));
+
+    setError("");
+  };
+
+  // -----------------------------------------
+  // Toggle member
+  // -----------------------------------------
+
+  const toggleMember = (memberId) => {
+    setForm((previous) => {
+      const alreadySelected =
+        previous.member_ids.includes(memberId);
+
+      return {
+        ...previous,
+        member_ids: alreadySelected
+          ? previous.member_ids.filter((id) => id !== memberId)
+          : [...previous.member_ids, memberId],
+      };
+    });
+
+    setError("");
+  };
+
+  // -----------------------------------------
+  // Submit
+  // -----------------------------------------
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    if (!form.resource_request_id) {
+      setError("Please select an approved resource request.");
       return;
     }
 
+    if (!form.project_id) {
+      setError("Project information is unavailable.");
+      return;
+    }
+
+    if (!form.team_id) {
+      setError("Please select a team.");
+      return;
+    }
+
+    if (form.member_ids.length === 0) {
+      setError("Please select at least one member.");
+      return;
+    }
+
+    if (!skillsCovered) {
+      setError(
+        "Selected members do not cover all the required skills."
+      );
+      return;
+    }
+
+    const payload = {
+      resource_request_id: form.resource_request_id,
+      project_id: form.project_id,
+      team_id: form.team_id,
+      member_ids: form.member_ids,
+      notes: form.notes.trim() || null,
+    };
+
     try {
-      setReleasing(true);
-      setError("");
-      setSuccess("");
-
-      await releaseAllocation(allocationId);
-
-      setShowRelease(false);
-      setSelectedAllocation(null);
-
-      setSuccess("Allocation released successfully.");
-
-      await fetchAllocations();
+      await onSubmit(payload);
     } catch (err) {
-      console.error("Release allocation error:", err);
-
       setError(
         err.response?.data?.detail ||
           err.response?.data?.message ||
-          "Failed to release allocation."
+          err.message ||
+          "Unable to create allocation."
       );
-    } finally {
-      setReleasing(false);
     }
   };
 
+  if (!open) return null;
+
   // -----------------------------------------
-  // Open allocation details
+  // Theme styles
   // -----------------------------------------
 
-  const openDetails = (allocation) => {
-    setSelectedAllocation(allocation);
-    setShowDetails(true);
+  const surfaceStyle = {
+    backgroundColor: "var(--tf-surface)",
+    color: "var(--tf-text)",
+    borderColor: "var(--tf-border)",
   };
 
-  // -----------------------------------------
-  // Open release modal
-  // -----------------------------------------
-
-  const openRelease = (allocation) => {
-    setSelectedAllocation(allocation);
-    setShowRelease(true);
+  const mutedStyle = {
+    color: "var(--tf-muted)",
   };
 
-  // -----------------------------------------
-  // Reset filters
-  // -----------------------------------------
-
-  const resetFilters = () => {
-    setSearch("");
-    setStatus("all");
+  const inputStyle = {
+    backgroundColor: "var(--tf-surface)",
+    color: "var(--tf-text)",
+    borderColor: "var(--tf-border)",
   };
 
-  // -----------------------------------------
-  // Notification auto-dismiss
-  // -----------------------------------------
+  const primaryStyle = {
+    backgroundColor: "var(--tf-primary)",
+    color: "#FFFFFF",
+  };
 
-  useEffect(() => {
-    if (!success && !error) return;
+  const primarySoftStyle = {
+    backgroundColor:
+      "color-mix(in srgb, var(--tf-primary) 10%, transparent)",
+    color: "var(--tf-primary)",
+  };
 
-    const timer = setTimeout(() => {
-      setSuccess("");
-      setError("");
-    }, 4000);
+  const successStyle = {
+    backgroundColor:
+      "color-mix(in srgb, var(--tf-success) 10%, transparent)",
+    color: "var(--tf-success)",
+  };
 
-    return () => clearTimeout(timer);
-  }, [success, error]);
-
-  // -----------------------------------------
-  // Refresh
-  // -----------------------------------------
-
-  const handleRefresh = async () => {
-    await Promise.all([
-      fetchAllocations(),
-      ...(canManage ? [fetchFormData()] : []),
-    ]);
+  const warningStyle = {
+    backgroundColor:
+      "color-mix(in srgb, var(--tf-danger) 8%, transparent)",
+    color: "var(--tf-danger)",
   };
 
   // -----------------------------------------
@@ -432,153 +385,414 @@ export default function AllocationPage() {
   // -----------------------------------------
 
   return (
-    <div className="w-full min-w-0 space-y-6">
-      {/* Page Header */}
-      <PageHeader
-        title="Resource Allocations"
-        description="Manage project resource allocations and track assigned team members."
-        icon={Layers}
-        actions={
-          <>
-            <Button
-              variant="outline"
-              onClick={handleRefresh}
-              disabled={loading || formDataLoading}
-            >
-              <RefreshCw
-                size={16}
-                className={`mr-2 ${
-                  loading || formDataLoading ? "animate-spin" : ""
-                }`}
-              />
-              Refresh
-            </Button>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+      <div
+        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        style={surfaceStyle}
+      >
+        {/* Header */}
 
-            {canManage && (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setError("");
-                  setSuccess("");
-                  setShowForm(true);
-                }}
-                disabled={formDataLoading}
+        <div
+          className="flex items-center justify-between border-b px-6 py-5"
+          style={{ borderColor: "var(--tf-border)" }}
+        >
+          <div>
+            <div className="flex items-center gap-2">
+              <div
+                className="flex h-10 w-10 items-center justify-center rounded-xl"
+                style={primarySoftStyle}
               >
-                <Plus size={16} className="mr-2" />
+                <UsersRound size={20} />
+              </div>
+
+              <h2 className="text-lg font-bold">
                 Create Allocation
-              </Button>
+              </h2>
+            </div>
+
+            <p className="mt-2 text-sm" style={mutedStyle}>
+              Assign approved resources to a project and team.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={loading}
+            aria-label="Close modal"
+            className="rounded-lg p-2 transition hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
+            style={mutedStyle}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Form */}
+
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-6 overflow-y-auto p-6"
+        >
+          {/* Error */}
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-lg border p-3 text-sm"
+              style={warningStyle}
+            >
+              {error}
+            </div>
+          )}
+
+          {/* Resource Request */}
+
+          <section>
+            <label className="mb-2 block text-sm font-semibold">
+              <FileText size={15} className="mr-2 inline" />
+              Approved Resource Request *
+            </label>
+
+            <select
+              value={form.resource_request_id}
+              onChange={(event) =>
+                handleRequestChange(event.target.value)
+              }
+              required
+              disabled={loading}
+              className="w-full rounded-lg border px-4 py-3 text-sm outline-none transition focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-60"
+              style={inputStyle}
+            >
+              <option value="">Select Resource Request</option>
+
+              {approvedRequests.map((request) => (
+                <option
+                  key={getId(request)}
+                  value={getId(request)}
+                >
+                  {`${request.requested_members} Members • ${
+                    request.skill_ids?.length || 0
+                  } Skills • ${
+                    request.reason?.slice(0, 55) ||
+                    "Resource Request"
+                  }`}
+                </option>
+              ))}
+            </select>
+
+            {approvedRequests.length === 0 && (
+              <p className="mt-2 text-xs" style={{ color: "var(--tf-danger)" }}>
+                No approved resource requests are available.
+              </p>
             )}
-          </>
-        }
-      />
 
-      {/* Success Notification */}
-      {success && (
-        <div
-          role="status"
-          className="rounded-lg border px-4 py-3 text-sm"
-          style={{
-            backgroundColor:
-              "color-mix(in srgb, var(--tf-success) 10%, var(--tf-surface))",
-            borderColor:
-              "color-mix(in srgb, var(--tf-success) 25%, var(--tf-border))",
-            color: "var(--tf-success)",
-          }}
-        >
-          {success}
-        </div>
-      )}
+            {selectedRequest && (
+              <div
+                className="mt-3 rounded-lg p-3"
+                style={primarySoftStyle}
+              >
+                <p className="text-xs font-semibold">
+                  Request Information
+                </p>
 
-      {/* Error Notification */}
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border px-4 py-3 text-sm"
-          style={{
-            backgroundColor:
-              "color-mix(in srgb, var(--tf-danger) 10%, var(--tf-surface))",
-            borderColor:
-              "color-mix(in srgb, var(--tf-danger) 25%, var(--tf-border))",
-            color: "var(--tf-danger)",
-          }}
-        >
-          {error}
-        </div>
-      )}
+                <p className="mt-1 text-sm">
+                  {selectedRequest.requested_members} members requested
+                  {" • "}
+                  {selectedRequest.skill_ids?.length || 0} required skills
+                </p>
 
-      {/* Allocation Statistics */}
-      <AllocationStats allocations={allocations} />
+                {selectedRequest.reason && (
+                  <p className="mt-2 text-xs leading-5">
+                    {selectedRequest.reason}
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
 
-      {/* Filters */}
-      <Card padding="md">
-        <AllocationFilters
-          search={search}
-          setSearch={setSearch}
-          status={status}
-          setStatus={setStatus}
-          onReset={resetFilters}
-        />
-      </Card>
+          {/* Project and Team */}
 
-      {/* Allocation Table */}
-      <AllocationTable
-        allocations={filteredAllocations}
-        projects={projects}
-        teams={teams}
-        loading={loading}
-        onView={openDetails}
-        onRelease={openRelease}
-        canManage={canManage}
-      />
+          <section className="grid gap-4 sm:grid-cols-2">
+            {/* Project */}
 
-      {/* Create Allocation Modal */}
-      {canManage && (
-        <AllocationFormModal
-          open={showForm}
-          onClose={() => {
-            if (!submitting) {
-              setShowForm(false);
-            }
-          }}
-          onSubmit={handleCreate}
-          projects={projects}
-          teams={teams}
-          users={users}
-          resourceRequests={resourceRequests}
-          skills={skills}
-          loading={submitting || formDataLoading}
-        />
-      )}
+            <div>
+              <label className="mb-2 block text-sm font-semibold">
+                <FolderKanban size={15} className="mr-2 inline" />
+                Project *
+              </label>
 
-      {/* Allocation Details */}
-      <AllocationDetails
-        open={showDetails}
-        allocation={selectedAllocation}
-        users={users}
-        projects={projects}
-        teams={teams}
-        resourceRequests={resourceRequests}
-        onClose={() => {
-          setShowDetails(false);
-          setSelectedAllocation(null);
-        }}
-      />
+              <select
+                value={form.project_id}
+                disabled
+                className="w-full rounded-lg border px-4 py-3 text-sm disabled:opacity-70"
+                style={{
+                  ...inputStyle,
+                  backgroundColor: "var(--tf-surface-secondary)",
+                }}
+              >
+                <option value="">
+                  Select a resource request first
+                </option>
 
-      {/* Release Confirmation Modal */}
-      {canManage && (
-        <AllocationReleaseModal
-          open={showRelease}
-          allocation={selectedAllocation}
-          onClose={() => {
-            if (releasing) return;
+                {selectedProject && (
+                  <option value={getId(selectedProject)}>
+                    {getProjectName(selectedProject)}
+                  </option>
+                )}
+              </select>
+            </div>
 
-            setShowRelease(false);
-            setSelectedAllocation(null);
-          }}
-          onConfirm={handleRelease}
-          loading={releasing}
-        />
-      )}
+            {/* Team */}
+
+            <div>
+              <label className="mb-2 block text-sm font-semibold">
+                <Users size={15} className="mr-2 inline" />
+                Team *
+              </label>
+
+              <select
+                value={form.team_id}
+                onChange={(event) =>
+                  handleTeamChange(event.target.value)
+                }
+                disabled={!form.project_id || loading}
+                required
+                className="w-full rounded-lg border px-4 py-3 text-sm outline-none transition focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-60"
+                style={inputStyle}
+              >
+                <option value="">Select Team</option>
+
+                {availableTeams.map((team) => (
+                  <option
+                    key={getId(team)}
+                    value={getId(team)}
+                  >
+                    {getTeamName(team)}
+                  </option>
+                ))}
+              </select>
+
+              {form.project_id && availableTeams.length === 0 && (
+                <p className="mt-2 text-xs" style={{ color: "var(--tf-danger)" }}>
+                  No active teams are assigned to this project.
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* Members */}
+
+          <section>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <label className="text-sm font-semibold">
+                <Users size={15} className="mr-2 inline" />
+                Select Members *
+              </label>
+
+              <span
+                className="rounded-full px-3 py-1 text-xs font-semibold"
+                style={primarySoftStyle}
+              >
+                {form.member_ids.length} Selected
+              </span>
+            </div>
+
+            {/* Search */}
+
+            <div className="relative mb-3">
+              <Search
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2"
+                style={mutedStyle}
+              />
+
+              <input
+                type="text"
+                value={memberSearch}
+                onChange={(event) =>
+                  setMemberSearch(event.target.value)
+                }
+                placeholder="Search members by name or email..."
+                disabled={!form.team_id}
+                className="w-full rounded-lg border py-3 pl-10 pr-4 text-sm outline-none transition focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-60"
+                style={inputStyle}
+              />
+            </div>
+
+            {/* Member List */}
+
+            <div
+              className="max-h-64 space-y-2 overflow-y-auto rounded-xl border p-3"
+              style={{ borderColor: "var(--tf-border)" }}
+            >
+              {!form.team_id ? (
+                <p
+                  className="py-8 text-center text-sm"
+                  style={mutedStyle}
+                >
+                  Select a team to choose members.
+                </p>
+              ) : filteredMembers.length > 0 ? (
+                filteredMembers.map((member) => {
+                  const memberId = getId(member);
+                  const isSelected =
+                    form.member_ids.includes(memberId);
+
+                  return (
+                    <label
+                      key={memberId}
+                      className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition"
+                      style={{
+                        borderColor: isSelected
+                          ? "var(--tf-primary)"
+                          : "transparent",
+                        backgroundColor: isSelected
+                          ? "color-mix(in srgb, var(--tf-primary) 7%, transparent)"
+                          : "transparent",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleMember(memberId)}
+                        disabled={loading}
+                        className="h-4 w-4"
+                        style={{ accentColor: "var(--tf-primary)" }}
+                      />
+
+                      <div
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+                        style={primarySoftStyle}
+                      >
+                        {getName(member).charAt(0).toUpperCase()}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">
+                          {getName(member)}
+                        </p>
+
+                        <p className="truncate text-xs" style={mutedStyle}>
+                          {member.email || "No email available"}
+                        </p>
+                      </div>
+
+                      {isSelected && (
+                        <CheckCircle2
+                          size={18}
+                          style={{ color: "var(--tf-primary)" }}
+                        />
+                      )}
+                    </label>
+                  );
+                })
+              ) : (
+                <p
+                  className="py-8 text-center text-sm"
+                  style={mutedStyle}
+                >
+                  No matching active members found.
+                </p>
+              )}
+            </div>
+
+            {/* Skill Coverage */}
+
+            {selectedRequest && form.member_ids.length > 0 && (
+              <div
+                className="mt-3 rounded-lg p-3 text-xs"
+                style={skillsCovered ? successStyle : warningStyle}
+              >
+                <div className="flex items-center gap-2 font-semibold">
+                  {skillsCovered ? (
+                    <CheckCircle2 size={15} />
+                  ) : (
+                    <FileText size={15} />
+                  )}
+
+                  {skillsCovered
+                    ? "Selected members cover all required skills."
+                    : "Some required skills are not covered yet."}
+                </div>
+
+                {!skillsCovered && (
+                  <p className="mt-1">
+                    Missing skill IDs: {missingSkills.join(", ")}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <p className="mt-2 text-xs" style={mutedStyle}>
+              Select members who collectively satisfy the resource request requirements.
+            </p>
+          </section>
+
+          {/* Notes */}
+
+          <section>
+            <label className="mb-2 block text-sm font-semibold">
+              Allocation Notes
+            </label>
+
+            <textarea
+              value={form.notes}
+              onChange={(event) =>
+                updateField("notes", event.target.value)
+              }
+              rows={3}
+              maxLength={1000}
+              disabled={loading}
+              placeholder="Enter additional allocation notes..."
+              className="w-full resize-none rounded-lg border px-4 py-3 text-sm outline-none transition focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-60"
+              style={inputStyle}
+            />
+
+            <p
+              className="mt-1 text-right text-xs"
+              style={mutedStyle}
+            >
+              {form.notes.length}/1000
+            </p>
+          </section>
+
+          {/* Footer */}
+
+          <div
+            className="flex flex-col-reverse gap-3 border-t pt-5 sm:flex-row sm:justify-end"
+            style={{ borderColor: "var(--tf-border)" }}
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              className="rounded-lg border px-5 py-2.5 text-sm font-semibold transition hover:opacity-80 disabled:opacity-50"
+              style={inputStyle}
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              disabled={
+                loading ||
+                approvedRequests.length === 0 ||
+                !form.team_id ||
+                form.member_ids.length === 0 ||
+                !skillsCovered
+              }
+              className="flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              style={primaryStyle}
+            >
+              <Plus size={17} />
+
+              {loading
+                ? "Creating Allocation..."
+                : "Create Allocation"}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
