@@ -8,6 +8,19 @@ import {
 
 import KpiCard from "../ui/KpiCard";
 
+const getId = (value) => {
+  if (!value) return "";
+
+  if (typeof value === "object") {
+    return String(value.id || value._id || "");
+  }
+
+  return String(value);
+};
+
+const getStatus = (allocation) =>
+  String(allocation?.status || "").trim().toLowerCase();
+
 const cards = [
   {
     key: "total",
@@ -25,7 +38,7 @@ const cards = [
   },
   {
     key: "released",
-    title: "Released",
+    title: "Released Allocations",
     description: "Previously released allocations",
     icon: Archive,
     iconColor: "danger",
@@ -33,48 +46,60 @@ const cards = [
   {
     key: "members",
     title: "Allocated Members",
-    description: "Across active allocations",
+    description: "Unique members in active allocations",
     icon: Users,
     iconColor: "info",
   },
 ];
 
 export default function AllocationStats({ allocations = [] }) {
+  const safeAllocations = Array.isArray(allocations)
+    ? allocations
+    : [];
+
+  const activeAllocations = safeAllocations.filter(
+    (item) => getStatus(item) === "active"
+  );
+
+  const releasedAllocations = safeAllocations.filter(
+    (item) => getStatus(item) === "released"
+  );
+
+  const uniqueMemberIds = new Set();
+
+  activeAllocations.forEach((allocation) => {
+    const members = Array.isArray(allocation?.member_ids)
+      ? allocation.member_ids
+      : [];
+
+    members.forEach((member) => {
+      const memberId = getId(member);
+
+      if (memberId) {
+        uniqueMemberIds.add(memberId);
+      }
+    });
+  });
+
   const stats = {
-    total: allocations.length,
-
-    active: allocations.filter(
-      (item) => item.status?.toLowerCase() === "active"
-    ).length,
-
-    released: allocations.filter(
-      (item) => item.status?.toLowerCase() === "released"
-    ).length,
-
-    members: allocations
-      .filter((item) => item.status?.toLowerCase() === "active")
-      .reduce(
-        (total, item) => total + (item.member_ids?.length || 0),
-        0
-      ),
+    total: safeAllocations.length,
+    active: activeAllocations.length,
+    released: releasedAllocations.length,
+    members: uniqueMemberIds.size,
   };
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map((card) => {
-        const Icon = card.icon;
-
-        return (
-          <KpiCard
-            key={card.key}
-            title={card.title}
-            value={stats[card.key].toLocaleString("en-IN")}
-            description={card.description}
-            icon={Icon}
-            iconColor={card.iconColor}
-          />
-        );
-      })}
+      {cards.map((card) => (
+        <KpiCard
+          key={card.key}
+          title={card.title}
+          value={stats[card.key].toLocaleString("en-IN")}
+          description={card.description}
+          icon={card.icon}
+          iconColor={card.iconColor}
+        />
+      ))}
     </div>
   );
 }

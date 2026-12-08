@@ -42,6 +42,11 @@ const actionConfig = {
     color: "text-red-500",
     background: "bg-red-500/10",
   },
+   task_comment_added: {
+    icon: MessageSquare,
+    color: "text-purple-500",
+    background: "bg-purple-500/10",
+  },
   comment_created: {
     icon: MessageSquare,
     color: "text-purple-500",

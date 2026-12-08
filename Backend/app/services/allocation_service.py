@@ -4,10 +4,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 from bson import ObjectId
+from fastapi import HTTPException, status
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
-
-from fastapi import HTTPException, status
 
 from app.database.connection import database
 from app.schemas.allocation import AllocationCreate
@@ -18,7 +17,6 @@ from app.schemas.allocation import AllocationCreate
 # -----------------------------------------
 
 def get_db():
-
     if database.db is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -53,16 +51,56 @@ def get_allocation_counters_collection():
 
 
 # -----------------------------------------
+# Common Helpers
+# -----------------------------------------
+
+def normalize_id(value: Any) -> str:
+    if value is None:
+        return ""
+
+    if isinstance(value, dict):
+        value = value.get("id") or value.get("_id")
+
+    return str(value) if value is not None else ""
+
+
+def same_id(value1: Any, value2: Any) -> bool:
+    return normalize_id(value1) == normalize_id(value2)
+
+
+def validate_object_id(
+    value: str,
+    field_name: str
+) -> ObjectId:
+    value = str(value).strip() if value is not None else ""
+
+    if not ObjectId.is_valid(value):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid {field_name}"
+        )
+
+    return ObjectId(value)
+
+
+def get_skill_ids(values: list[Any]) -> set[str]:
+    result = set()
+
+    for value in values or []:
+        skill_id = normalize_id(value)
+
+        if skill_id:
+            result.add(skill_id)
+
+    return result
+
+
+# -----------------------------------------
 # Allocation Number Generation
 # -----------------------------------------
 
 def ensure_allocation_indexes():
-
-    allocations_collection = get_allocations_collection()
-
-    # Sparse allows older documents without this field
-    # to remain until the backfill is performed.
-    allocations_collection.create_index(
+    get_allocations_collection().create_index(
         "allocation_number",
         unique=True,
         sparse=True,
@@ -71,18 +109,9 @@ def ensure_allocation_indexes():
 
 
 def get_existing_allocation_sequence() -> int:
-    """
-    Find the highest existing ALC number.
-
-    This initializes the counter safely when introducing
-    allocation numbers into an existing database.
-    """
-
-    allocations_collection = get_allocations_collection()
-
     highest_number = 0
 
-    cursor = allocations_collection.find(
+    cursor = get_allocations_collection().find(
         {
             "allocation_number": {
                 "$regex": r"^ALC-\d+$"
@@ -94,9 +123,7 @@ def get_existing_allocation_sequence() -> int:
     )
 
     for allocation in cursor:
-
         number = allocation.get("allocation_number", "")
-
         match = re.fullmatch(r"ALC-(\d+)", number)
 
         if match:
@@ -108,22 +135,16 @@ def get_existing_allocation_sequence() -> int:
     return highest_number
 
 
-
 def generate_allocation_number() -> str:
-
     ensure_allocation_indexes()
 
     counters_collection = get_allocation_counters_collection()
-
     counter_id = "allocation_number"
 
-    # Initialize the counter only once.
     if not counters_collection.find_one({"_id": counter_id}):
-
         existing_sequence = get_existing_allocation_sequence()
 
         try:
-
             counters_collection.update_one(
                 {"_id": counter_id},
                 {
@@ -133,12 +154,9 @@ def generate_allocation_number() -> str:
                 },
                 upsert=True
             )
-
         except DuplicateKeyError:
-            # Another request initialized it first.
             pass
 
-    # Atomically increment the counter.
     counter = counters_collection.find_one_and_update(
         {"_id": counter_id},
         {"$inc": {"sequence": 1}},
@@ -146,7 +164,6 @@ def generate_allocation_number() -> str:
     )
 
     if not counter:
-
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to generate allocation reference"
@@ -156,51 +173,13 @@ def generate_allocation_number() -> str:
 
 
 # -----------------------------------------
-# ID Helpers
-# -----------------------------------------
-
-def validate_object_id(
-    value: str,
-    field_name: str
-) -> ObjectId:
-
-    if not ObjectId.is_valid(value):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid {field_name}"
-        )
-
-    return ObjectId(value)
-
-
-def normalize_id(value: Any) -> str:
-
-    if value is None:
-        return ""
-
-    return str(value)
-
-
-def same_id(value1: Any, value2: Any) -> bool:
-
-    return normalize_id(value1) == normalize_id(value2)
-
-
-# -----------------------------------------
 # Serialize Allocation
 # -----------------------------------------
 
-def serialize_allocation(
-    allocation: dict
-) -> dict[str, Any]:
+def serialize_allocation(allocation: dict) -> dict[str, Any]:
+    result = allocation.copy()
 
-    allocation = allocation.copy()
-
-    allocation["id"] = str(allocation.pop("_id"))
-
-    allocation["allocation_number"] = allocation.get(
-        "allocation_number"
-    )
+    result["id"] = str(result.pop("_id"))
 
     for field in [
         "resource_request_id",
@@ -208,40 +187,31 @@ def serialize_allocation(
         "team_id",
         "allocated_by"
     ]:
-
-        value = allocation.get(field)
+        value = result.get(field)
 
         if value is not None:
-            allocation[field] = str(value)
+            result[field] = str(value)
 
-    allocation["member_ids"] = [
-        str(member_id)
-        for member_id in allocation.get("member_ids", [])
+    result["member_ids"] = [
+        normalize_id(member_id)
+        for member_id in result.get("member_ids", [])
     ]
 
-    return allocation
+    return result
 
 
 # -----------------------------------------
-# Validate Allocation Permission
-# Admin and Team Manager
+# Permission
 # -----------------------------------------
 
-def validate_allocation_permission(
-    current_user: dict
-):
-
+def validate_allocation_permission(current_user: dict):
     if current_user.get("role") not in [
         "admin",
         "team_manager"
     ]:
-
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=(
-                "Only Admin or Team Manager can "
-                "allocate resources"
-            )
+            detail="Only Admin or Team Manager can allocate resources"
         )
 
 
@@ -252,68 +222,68 @@ def validate_allocation_permission(
 def validate_project_and_team(
     project: dict,
     team: dict,
-    team_id: ObjectId,
     current_user: dict
 ):
-
     project_team_ids = project.get("team_ids", [])
 
     team_is_assigned = any(
-        same_id(existing_team_id, team_id)
-        for existing_team_id in project_team_ids
+        same_id(existing_id, team["_id"])
+        for existing_id in project_team_ids
     )
 
     if not team_is_assigned:
-
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "Selected team is not assigned "
-                "to this project"
-            )
+            detail="Selected team is not assigned to this project"
         )
 
-    if not team.get("is_active", False):
-
+    if team.get("is_active") is not True:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Selected team is inactive"
         )
 
-    if current_user.get("role") == "team_manager":
+    if team.get("is_deleted") is True:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selected team is unavailable"
+        )
 
+    if project.get("is_active") is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selected project is inactive"
+        )
+
+    if project.get("is_deleted") is True:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selected project is unavailable"
+        )
+
+    if current_user.get("role") == "team_manager":
         user_id = current_user["_id"]
 
         if not same_id(project.get("manager_id"), user_id):
-
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=(
-                    "You cannot allocate resources to "
-                    "another Manager's project"
-                )
+                detail="You cannot allocate resources to another Manager's project"
             )
 
         if not same_id(team.get("manager_id"), user_id):
-
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=(
-                    "You cannot allocate resources to "
-                    "another Manager's team"
-                )
+                detail="You cannot allocate resources to another Manager's team"
             )
 
 
 # -----------------------------------------
-# Validate Selected Members and Skills
+# Validate Selected Members
 # -----------------------------------------
 
 def validate_selected_members(
-    member_ids: list[ObjectId],
-    required_skill_ids: list[Any]
+    member_ids: list[ObjectId]
 ) -> list[dict]:
-
     users_collection = get_users_collection()
 
     members = list(
@@ -324,67 +294,139 @@ def validate_selected_members(
         })
     )
 
-    if len(members) != len(member_ids):
+    valid_members = [
+        member
+        for member in members
+        if member.get("is_deleted") is not True
+    ]
 
+    if len(valid_members) != len(member_ids):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "One or more selected members are "
-                "invalid or inactive"
-            )
+            detail="One or more selected members are invalid or inactive"
         )
 
-    requested_skills = {
-        normalize_id(skill_id)
-        for skill_id in required_skill_ids
-        if skill_id is not None
+    return valid_members
+
+
+# -----------------------------------------
+# Validate Cumulative Request Allocation
+# -----------------------------------------
+
+def validate_request_allocation(
+    request_id: ObjectId,
+    resource_request: dict,
+    member_ids: list[ObjectId]
+):
+    allocations_collection = get_allocations_collection()
+
+    existing_allocations = list(
+        allocations_collection.find({
+            "resource_request_id": request_id,
+            "status": "active"
+        })
+    )
+
+    existing_member_ids = {
+        normalize_id(member_id)
+        for allocation in existing_allocations
+        for member_id in allocation.get("member_ids", [])
     }
 
-    if not requested_skills:
+    new_member_ids = {
+        normalize_id(member_id)
+        for member_id in member_ids
+    }
+
+    duplicate_members = existing_member_ids & new_member_ids
+
+    if duplicate_members:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="One or more members are already allocated to this resource request"
+        )
+
+    requested_members = resource_request.get("requested_members")
+
+    if (
+        not isinstance(requested_members, int)
+        or isinstance(requested_members, bool)
+        or requested_members < 1
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Resource request has an invalid approved member count"
+        )
+
+    total_allocated = len(existing_member_ids | new_member_ids)
+
+    if total_allocated > requested_members:
+        remaining = max(
+            requested_members - len(existing_member_ids),
+            0
+        )
 
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                "The resource request has no valid "
-                "required skills"
+                f"Only {remaining} more member(s) can be allocated "
+                "for this resource request"
             )
         )
 
-    available_skills = set()
+    # Validate required skills across all allocations
+    # belonging to this resource request.
 
-    for member in members:
+    required_skills = get_skill_ids(
+        resource_request.get("skill_ids", [])
+    )
 
-        member_skills = {
-            normalize_id(skill_id)
-            for skill_id in member.get("skills", [])
-            if skill_id is not None
-        }
+    all_allocated_member_ids = list(
+        existing_member_ids | new_member_ids
+    )
 
-        available_skills.update(member_skills)
+    object_member_ids = [
+        ObjectId(member_id)
+        for member_id in all_allocated_member_ids
+        if ObjectId.is_valid(member_id)
+    ]
 
-    missing_skills = requested_skills - available_skills
+    allocated_members = list(
+        get_users_collection().find(
+            {
+                "_id": {"$in": object_member_ids},
+                "role": "member",
+                "is_active": True
+            }
+        )
+    )
+
+    covered_skills = set()
+
+    for member in allocated_members:
+        covered_skills.update(
+            get_skill_ids(
+                member.get("skill_ids")
+                or member.get("skills", [])
+            )
+        )
+
+    missing_skills = required_skills - covered_skills
 
     if missing_skills:
-
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
-                "message": (
-                    "Selected members do not cover "
-                    "all requested skills"
-                ),
-                "missing_skill_ids": sorted(missing_skills),
-                "requested_skill_ids": sorted(requested_skills),
-                "available_skill_ids": sorted(available_skills)
+                "message": "Allocated members do not collectively cover all required skills",
+                "missing_skill_ids": sorted(missing_skills)
             }
         )
 
-    return members
+    return existing_allocations
 
 
 # -----------------------------------------
 # Create Resource Allocation
-# Admin and Team Manager
 # -----------------------------------------
 
 def create_allocation(
@@ -392,11 +434,7 @@ def create_allocation(
     current_user: dict
 ) -> dict[str, Any]:
 
-    # 1. Validate permission.
-
     validate_allocation_permission(current_user)
-
-    # 2. Validate IDs.
 
     request_id = validate_object_id(
         allocation_data.resource_request_id,
@@ -414,19 +452,9 @@ def create_allocation(
     )
 
     if not allocation_data.member_ids:
-
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="At least one member must be selected"
-        )
-
-    if len(set(allocation_data.member_ids)) != len(
-        allocation_data.member_ids
-    ):
-
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Duplicate members are not allowed"
         )
 
     member_ids = [
@@ -434,66 +462,79 @@ def create_allocation(
         for member_id in allocation_data.member_ids
     ]
 
-    # 3. Get collections.
+    normalized_member_ids = [
+        str(member_id)
+        for member_id in member_ids
+    ]
+
+    if len(set(normalized_member_ids)) != len(normalized_member_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Duplicate members are not allowed"
+        )
+
+    # 1. Get resource request.
 
     requests_collection = get_resource_requests_collection()
-    projects_collection = get_projects_collection()
-    teams_collection = get_teams_collection()
-    allocations_collection = get_allocations_collection()
-
-    # 4. Validate resource request.
 
     resource_request = requests_collection.find_one({
         "_id": request_id
     })
 
     if not resource_request:
-
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resource request not found"
         )
 
     if resource_request.get("status") != "approved":
-
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "Only approved resource requests "
-                "can be allocated"
-            )
+            detail="Only approved resource requests can be allocated"
         )
 
-        if not same_id(
+    # 2. Validate project matches the resource request.
+
+    if not same_id(
         resource_request.get("project_id"),
         project_id
     ):
-            raise HTTPException(
+        raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Project does not match the resource request"
         )
 
-    # 5. Validate project.
+    # 3. Validate Manager ownership of the request.
 
-    project = projects_collection.find_one({
+    if current_user.get("role") == "team_manager":
+        if not same_id(
+            resource_request.get("manager_id"),
+            current_user["_id"]
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This request belongs to another Manager"
+            )
+
+    # 4. Get project.
+
+    project = get_projects_collection().find_one({
         "_id": project_id
     })
 
     if not project:
-
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not found"
         )
 
-    # 6. Validate team.
+    # 5. Get team.
 
-    team = teams_collection.find_one({
+    team = get_teams_collection().find_one({
         "_id": team_id
     })
 
     if not team:
-
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Team not found"
@@ -502,104 +543,39 @@ def create_allocation(
     validate_project_and_team(
         project,
         team,
-        team_id,
         current_user
     )
 
-    # 7. Validate resource request ownership.
+    # 6. Validate selected members.
 
-    if current_user.get("role") == "team_manager":
+    validate_selected_members(member_ids)
 
-        if not same_id(
-            resource_request.get("manager_id"),
-            current_user["_id"]
-        ):
+    # 7. Prevent duplicate active allocation
+    # of the same member to the same project.
 
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="This request belongs to another Manager"
-            )
-
-    # 8. Validate members and required skills.
-
-    validate_selected_members(
-        member_ids,
-        resource_request.get("skill_ids", [])
-    )
-
-    # 9. Prevent duplicate active allocation
-    # of the same members to the same project.
-
-    duplicate_allocation = allocations_collection.find_one({
+    duplicate_allocation = get_allocations_collection().find_one({
         "project_id": project_id,
         "status": "active",
         "member_ids": {"$in": member_ids}
     })
 
     if duplicate_allocation:
-
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "One or more members are already "
-                "allocated to this project"
-            )
+            detail="One or more members are already allocated to this project"
         )
 
-    # 10. Validate approved member limit.
+    # 8. Validate cumulative request capacity and skills.
 
-    existing_allocations = list(
-        allocations_collection.find({
-            "resource_request_id": request_id,
-            "status": "active"
-        })
+    validate_request_allocation(
+        request_id,
+        resource_request,
+        member_ids
     )
 
-    allocated_member_ids = {
-        normalize_id(member_id)
-        for allocation in existing_allocations
-        for member_id in allocation.get("member_ids", [])
-    }
-
-    requested_members = resource_request.get(
-        "requested_members",
-        0
-    )
-
-    if (
-        not isinstance(requested_members, int)
-        or requested_members < 1
-    ):
-
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "Resource request has an invalid "
-                "approved member count"
-            )
-        )
-
-    new_member_ids = {
-        normalize_id(member_id)
-        for member_id in member_ids
-    }
-
-    total_allocated_members = (
-        allocated_member_ids | new_member_ids
-    )
-
-    if len(total_allocated_members) > requested_members:
-
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Allocation exceeds the approved member count"
-        )
-
-    # 11. Generate allocation reference.
+    # 9. Generate allocation number.
 
     allocation_number = generate_allocation_number()
-
-    # 12. Prepare allocation document.
 
     now = datetime.now(timezone.utc)
 
@@ -616,7 +592,8 @@ def create_allocation(
         "updated_at": now
     }
 
-    # 13. Identify members not already in the team.
+    # 10. Add selected members to the team.
+    # The allocation workflow is responsible for adding them.
 
     existing_team_member_ids = {
         normalize_id(member_id)
@@ -629,12 +606,11 @@ def create_allocation(
         if normalize_id(member_id) not in existing_team_member_ids
     ]
 
-    # 14. Add members to the team.
-
-    team_result = teams_collection.update_one(
+    team_result = get_teams_collection().update_one(
         {
             "_id": team_id,
-            "is_active": True
+            "is_active": True,
+            "is_deleted": {"$ne": True}
         },
         {
             "$addToSet": {
@@ -649,34 +625,25 @@ def create_allocation(
     )
 
     if team_result.matched_count != 1:
-
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "Team is inactive or unavailable. "
-                "Please refresh and try again"
-            )
+            detail="Team is inactive or unavailable. Please refresh and try again"
         )
 
-    # 15. Insert allocation.
+    # 11. Insert allocation.
     # Roll back newly added team members if insertion fails.
 
     try:
-
-        result = allocations_collection.insert_one(
+        result = get_allocations_collection().insert_one(
             allocation_document
         )
 
         allocation_document["_id"] = result.inserted_id
 
     except Exception:
-
         if newly_added_member_ids:
-
-            teams_collection.update_one(
-                {
-                    "_id": team_id
-                },
+            get_teams_collection().update_one(
+                {"_id": team_id},
                 {
                     "$pull": {
                         "member_ids": {
@@ -691,11 +658,7 @@ def create_allocation(
 
         raise
 
-    # 16. Return allocation response.
-
-    return serialize_allocation(
-        allocation_document
-    )
+    return serialize_allocation(allocation_document)
 
 
 # -----------------------------------------
@@ -709,35 +672,27 @@ def list_allocations(
 ) -> dict[str, Any]:
 
     role = current_user.get("role")
-
     allocations_collection = get_allocations_collection()
 
     if role == "admin":
-
         filters = {}
 
     elif role == "team_manager":
-
         project_ids = [
             project["_id"]
             for project in get_projects_collection().find(
                 {
                     "manager_id": current_user["_id"]
                 },
-                {
-                    "_id": 1
-                }
+                {"_id": 1}
             )
         ]
 
         filters = {
-            "project_id": {
-                "$in": project_ids
-            }
+            "project_id": {"$in": project_ids}
         }
 
     elif role == "team_leader":
-
         team_ids = [
             team["_id"]
             for team in get_teams_collection().find(
@@ -745,26 +700,20 @@ def list_allocations(
                     "team_leader_id": current_user["_id"],
                     "is_active": True
                 },
-                {
-                    "_id": 1
-                }
+                {"_id": 1}
             )
         ]
 
         filters = {
-            "team_id": {
-                "$in": team_ids
-            }
+            "team_id": {"$in": team_ids}
         }
 
     elif role == "member":
-
         filters = {
             "member_ids": current_user["_id"]
         }
 
     else:
-
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not allowed to view allocations"
@@ -781,8 +730,8 @@ def list_allocations(
 
     return {
         "items": [
-            serialize_allocation(allocation)
-            for allocation in allocations
+            serialize_allocation(item)
+            for item in allocations
         ],
         "total": total,
         "skip": skip,
@@ -801,44 +750,37 @@ def get_allocation_by_id(
 
     role = current_user.get("role")
 
-    allocation_object_id = validate_object_id(
+    object_id = validate_object_id(
         allocation_id,
         "allocation ID"
     )
 
-    allocations_collection = get_allocations_collection()
-
-    allocation = allocations_collection.find_one({
-        "_id": allocation_object_id
+    allocation = get_allocations_collection().find_one({
+        "_id": object_id
     })
 
     if not allocation:
-
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resource allocation not found"
         )
 
     if role == "admin":
-
         return serialize_allocation(allocation)
 
     if role == "team_manager":
-
         project = get_projects_collection().find_one({
             "_id": allocation["project_id"],
             "manager_id": current_user["_id"]
         })
 
         if not project:
-
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You cannot access this allocation"
             )
 
     elif role == "team_leader":
-
         team = get_teams_collection().find_one({
             "_id": allocation["team_id"],
             "team_leader_id": current_user["_id"],
@@ -846,28 +788,24 @@ def get_allocation_by_id(
         })
 
         if not team:
-
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You cannot access this allocation"
             )
 
     elif role == "member":
-
         is_assigned = any(
             same_id(member_id, current_user["_id"])
             for member_id in allocation.get("member_ids", [])
         )
 
         if not is_assigned:
-
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You can only access your own allocations"
             )
 
     else:
-
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not allowed to view allocations"
@@ -888,7 +826,7 @@ def update_allocation(
 
     validate_allocation_permission(current_user)
 
-    allocation_object_id = validate_object_id(
+    object_id = validate_object_id(
         allocation_id,
         "allocation ID"
     )
@@ -896,32 +834,28 @@ def update_allocation(
     allocations_collection = get_allocations_collection()
 
     allocation = allocations_collection.find_one({
-        "_id": allocation_object_id
+        "_id": object_id
     })
 
     if not allocation:
-
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resource allocation not found"
         )
 
     if current_user.get("role") == "team_manager":
-
         project = get_projects_collection().find_one({
             "_id": allocation["project_id"],
             "manager_id": current_user["_id"]
         })
 
         if not project:
-
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You cannot update this allocation"
             )
 
     if allocation.get("status") == "released":
-
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Released allocations cannot be updated"
@@ -930,36 +864,52 @@ def update_allocation(
     update_data = payload.model_dump(exclude_unset=True)
 
     if not update_data:
-
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Provide at least one field to update"
         )
 
+    # Only notes and release status are editable here.
+    allowed_fields = {"notes", "status"}
+
+    invalid_fields = set(update_data) - allowed_fields
+
+    if invalid_fields:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message": "Unsupported allocation update fields",
+                "fields": sorted(invalid_fields)
+            }
+        )
+
     if "status" in update_data:
-
         if update_data["status"] != "released":
-
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    "An active allocation can only be released"
-                )
+                detail="An active allocation can only be released"
             )
 
     update_data["updated_at"] = datetime.now(timezone.utc)
 
-    allocations_collection.update_one(
+    result = allocations_collection.update_one(
         {
-            "_id": allocation_object_id
+            "_id": object_id,
+            "status": "active"
         },
         {
             "$set": update_data
         }
     )
 
+    if result.modified_count != 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Allocation was changed by another request. Please refresh."
+        )
+
     updated_allocation = allocations_collection.find_one({
-        "_id": allocation_object_id
+        "_id": object_id
     })
 
     return serialize_allocation(updated_allocation)

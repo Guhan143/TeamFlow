@@ -14,37 +14,59 @@ from app.schemas.resource_request import (
 
 
 # -----------------------------------------
-# Get Collections
+# Database Collections
 # -----------------------------------------
 
-def get_resource_requests_collection():
-
+def get_db():
     if database.db is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database connection is unavailable"
         )
 
-    return database.db["resource_requests"]
+    return database.db
+
+
+def get_resource_requests_collection():
+    return get_db()["resource_requests"]
 
 
 def get_projects_collection():
-    return database.db["projects"]
+    return get_db()["projects"]
 
 
 def get_teams_collection():
-    return database.db["teams"]
+    return get_db()["teams"]
 
 
 def get_skills_collection():
-    return database.db["skills"]
+    return get_db()["skills"]
 
 
 # -----------------------------------------
-# Validate ObjectId
+# Common Helpers
 # -----------------------------------------
 
-def validate_object_id(value: str, field_name: str) -> ObjectId:
+def normalize_id(value: Any) -> str:
+    if value is None:
+        return ""
+
+    if isinstance(value, dict):
+        value = value.get("id") or value.get("_id")
+
+    return str(value) if value is not None else ""
+
+
+def same_id(value1: Any, value2: Any) -> bool:
+    return normalize_id(value1) == normalize_id(value2)
+
+
+def validate_object_id(
+    value: str,
+    field_name: str
+) -> ObjectId:
+
+    value = str(value).strip() if value is not None else ""
 
     if not ObjectId.is_valid(value):
         raise HTTPException(
@@ -59,17 +81,32 @@ def validate_object_id(value: str, field_name: str) -> ObjectId:
 # Serialize Resource Request
 # -----------------------------------------
 
-def serialize_resource_request(request: dict) -> dict[str, Any]:
-    request = dict(request)
-    request["id"] = str(request.pop("_id"))
+def serialize_resource_request(
+    request: dict
+) -> dict[str, Any]:
 
-    for field in ["project_id", "requested_by", "manager_id", "reviewed_by"]:
-        value = request.get(field)
-        if isinstance(value, ObjectId):
-            request[field] = str(value)
+    result = request.copy()
 
-    request["skill_ids"] = [str(s) for s in request.get("skill_ids", [])]
-    return request
+    result["id"] = str(result.pop("_id"))
+
+    for field in [
+        "project_id",
+        "requested_by",
+        "manager_id",
+        "reviewed_by"
+    ]:
+        value = result.get(field)
+
+        if value is not None:
+            result[field] = normalize_id(value)
+
+    result["skill_ids"] = [
+        normalize_id(skill_id)
+        for skill_id in result.get("skill_ids", [])
+    ]
+
+    return result
+
 
 # -----------------------------------------
 # Validate Requested Skills
@@ -79,12 +116,23 @@ def validate_requested_skills(
     skill_ids: list[str]
 ) -> list[ObjectId]:
 
-    object_ids = []
+    if not skill_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="At least one required skill must be selected"
+        )
 
-    for skill_id in skill_ids:
+    object_ids = [
+        validate_object_id(skill_id, "skill ID")
+        for skill_id in skill_ids
+    ]
 
-        object_ids.append(
-            validate_object_id(skill_id, "skill ID")
+    normalized_ids = [str(skill_id) for skill_id in object_ids]
+
+    if len(set(normalized_ids)) != len(normalized_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Duplicate skills are not allowed"
         )
 
     active_count = get_skills_collection().count_documents({
@@ -116,6 +164,18 @@ def validate_team_leader_project(
             detail="Only Team Leaders can create resource requests"
         )
 
+    if project.get("is_active") is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Resource requests cannot be created for inactive projects"
+        )
+
+    if project.get("is_deleted") is True:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Project is unavailable"
+        )
+
     team_ids = project.get("team_ids", [])
 
     if not team_ids:
@@ -124,17 +184,36 @@ def validate_team_leader_project(
             detail="Project has no assigned teams"
         )
 
-    assigned_team = get_teams_collection().find_one({
-        "_id": {"$in": team_ids},
-        "team_leader_id": current_user["_id"],
-        "is_active": True
-    })
+    teams = list(
+        get_teams_collection().find({
+            "is_active": True,
+            "is_deleted": {"$ne": True}
+        })
+    )
+
+    assigned_team = next(
+        (
+            team
+            for team in teams
+            if any(
+                same_id(project_team_id, team["_id"])
+                for project_team_id in team_ids
+            )
+            and same_id(
+                team.get("team_leader_id"),
+                current_user["_id"]
+            )
+        ),
+        None
+    )
 
     if not assigned_team:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not assigned as Team Leader for this project"
         )
+
+    return assigned_team
 
 
 # -----------------------------------------
@@ -178,7 +257,7 @@ def create_resource_request(
 
     manager_id = project.get("manager_id")
 
-    if not isinstance(manager_id, ObjectId):
+    if not manager_id or not ObjectId.is_valid(str(manager_id)):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Project does not have a valid assigned Manager"
@@ -299,7 +378,10 @@ def review_resource_request(
         )
 
     if role == "team_manager":
-        if resource_request.get("manager_id") != current_user["_id"]:
+        if not same_id(
+            resource_request.get("manager_id"),
+            current_user["_id"]
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You cannot review requests assigned to another Manager"

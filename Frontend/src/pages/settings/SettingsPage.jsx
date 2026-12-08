@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   UserRound,
@@ -27,7 +26,6 @@ import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
 import Input from "../../components/ui/Input";
 import LoadingState from "../../components/ui/LoadingState";
-
 
 // add
 import { profileService } from "../../services/profileService";
@@ -72,9 +70,7 @@ function InfoItem({ label, value, icon: Icon }) {
       )}
 
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-[var(--tf-muted)]">
-          {label}
-        </p>
+        <p className="text-xs font-medium text-[var(--tf-muted)]">{label}</p>
         <p className="mt-1 break-words text-sm font-semibold">
           {displayValue(value)}
         </p>
@@ -92,9 +88,7 @@ function SectionTitle({ title, description, icon: Icon }) {
 
       <div>
         <h2 className="font-semibold">{title}</h2>
-        <p className="mt-1 text-sm text-[var(--tf-muted)]">
-          {description}
-        </p>
+        <p className="mt-1 text-sm text-[var(--tf-muted)]">{description}</p>
       </div>
     </div>
   );
@@ -132,7 +126,7 @@ export default function SettingsPage() {
     } catch (err) {
       setError(
         err.response?.data?.detail ||
-          "Unable to load your profile. Please try again."
+          "Unable to load your profile. Please try again.",
       );
     } finally {
       setLoading(false);
@@ -147,14 +141,16 @@ export default function SettingsPage() {
     if (!profile) return [];
 
     if (profile.skill_details?.length) {
-      return profile.skill_details.map(
-        (skill) => skill.name || skill.skill_name || skill.title
-      ).filter(Boolean);
+      return profile.skill_details
+        .map((skill) => skill.name || skill.skill_name || skill.title)
+        .filter(Boolean);
     }
 
-    return (profile.skills || []).map((skill) =>
-      typeof skill === "string" ? skill : skill.name || skill.title
-    ).filter(Boolean);
+    return (profile.skills || [])
+      .map((skill) =>
+        typeof skill === "string" ? skill : skill.name || skill.title,
+      )
+      .filter(Boolean);
   }, [profile]);
 
   const handleChange = (event) => {
@@ -198,10 +194,7 @@ export default function SettingsPage() {
       return;
     }
 
-    if (
-      avatarUrl &&
-      !/^https?:\/\/\S+$/i.test(avatarUrl)
-    ) {
+    if (avatarUrl && !/^https?:\/\/\S+$/i.test(avatarUrl)) {
       setError("Avatar URL must be a valid HTTP or HTTPS URL.");
       return;
     }
@@ -227,7 +220,7 @@ export default function SettingsPage() {
     } catch (err) {
       setError(
         err.response?.data?.detail ||
-          "Unable to update your profile. Please try again."
+          "Unable to update your profile. Please try again.",
       );
     } finally {
       setSaving(false);
@@ -246,10 +239,7 @@ export default function SettingsPage() {
           description="Manage your profile and account preferences."
           icon={ShieldCheck}
           actions={
-            <Button
-              variant="secondary"
-              onClick={loadProfile}
-            >
+            <Button variant="secondary" onClick={loadProfile}>
               <RefreshCw size={16} className="mr-2" />
               Retry
             </Button>
@@ -276,11 +266,7 @@ export default function SettingsPage() {
         description="Manage your personal information, organization details and preferences."
         icon={ShieldCheck}
         actions={
-          <Button
-            variant="secondary"
-            onClick={loadProfile}
-            disabled={saving}
-          >
+          <Button variant="secondary" onClick={loadProfile} disabled={saving}>
             <RefreshCw size={16} className="mr-2" />
             Refresh
           </Button>
@@ -321,9 +307,7 @@ export default function SettingsPage() {
             )}
 
             <div className="min-w-0">
-              <h2 className="truncate text-xl font-bold">
-                {profile.name}
-              </h2>
+              <h2 className="truncate text-xl font-bold">{profile.name}</h2>
 
               <p className="mt-1 truncate text-sm text-[var(--tf-muted)]">
                 {profile.email}
@@ -342,11 +326,13 @@ export default function SettingsPage() {
           </div>
 
           {!editing && (
-            <Button onClick={() => {
-              setEditing(true);
-              setError("");
-              setSuccess("");
-            }}>
+            <Button
+              onClick={() => {
+                setEditing(true);
+                setError("");
+                setSuccess("");
+              }}
+            >
               <Pencil size={16} className="mr-2" />
               Edit Profile
             </Button>
@@ -391,7 +377,8 @@ export default function SettingsPage() {
                   placeholder="https://example.com/avatar.jpg"
                 />
                 <p className="mt-1 text-xs text-[var(--tf-muted)]">
-                  Enter a publicly accessible image URL. Leave empty to remove your avatar.
+                  Enter a publicly accessible image URL. Leave empty to remove
+                  your avatar.
                 </p>
               </div>
             </div>
@@ -431,21 +418,9 @@ export default function SettingsPage() {
           </form>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <InfoItem
-              label="Full Name"
-              value={profile.name}
-              icon={UserRound}
-            />
-            <InfoItem
-              label="Email Address"
-              value={profile.email}
-              icon={Mail}
-            />
-            <InfoItem
-              label="Phone Number"
-              value={profile.phone}
-              icon={Phone}
-            />
+            <InfoItem label="Full Name" value={profile.name} icon={UserRound} />
+            <InfoItem label="Email Address" value={profile.email} icon={Mail} />
+            <InfoItem label="Phone Number" value={profile.phone} icon={Phone} />
             <InfoItem
               label="Avatar"
               value={profile.avatar_url ? "Image uploaded" : "No avatar"}
@@ -497,7 +472,8 @@ export default function SettingsPage() {
         </div>
 
         <p className="mt-4 text-xs text-[var(--tf-muted)]">
-          Role, designation and skills are managed by the administrator and cannot be changed here.
+          Role, designation and skills are managed by the administrator and
+          cannot be changed here.
         </p>
       </Card>
 
@@ -515,11 +491,7 @@ export default function SettingsPage() {
             value={department.name}
             icon={Building2}
           />
-          <InfoItem
-            label="Team"
-            value={team.name}
-            icon={Users}
-          />
+          <InfoItem label="Team" value={team.name} icon={Users} />
           <InfoItem
             label="Team Manager"
             value={team.team_manager?.name || team.team_manager}
@@ -542,11 +514,7 @@ export default function SettingsPage() {
         />
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <InfoItem
-            label="User ID"
-            value={profile.id}
-            icon={ShieldCheck}
-          />
+          <InfoItem label="User ID" value={profile.id} icon={ShieldCheck} />
           <InfoItem
             label="Account Status"
             value={profile.is_active ? "Active" : "Inactive"}

@@ -2,9 +2,9 @@
 import api from "./api";
 
 export const taskService = {
-  // -----------------------------------------------
-  // Get Tasks
-  // -----------------------------------------------
+  // ===============================================
+  // GET TASKS
+  // ===============================================
 
   getTasks: async (params = {}) => {
     const response = await api.get("/tasks", {
@@ -20,9 +20,9 @@ export const taskService = {
     return response.data;
   },
 
-  // -----------------------------------------------
-  // Get Single Task
-  // -----------------------------------------------
+  // ===============================================
+  // GET SINGLE TASK
+  // ===============================================
 
   getTaskById: async (taskId) => {
     const response = await api.get(`/tasks/${taskId}`);
@@ -30,9 +30,9 @@ export const taskService = {
     return response.data;
   },
 
-  // -----------------------------------------------
-  // Create Task
-  // -----------------------------------------------
+  // ===============================================
+  // CREATE TASK
+  // ===============================================
 
   createTask: async (taskData) => {
     const response = await api.post("/tasks", taskData);
@@ -40,9 +40,9 @@ export const taskService = {
     return response.data;
   },
 
-  // -----------------------------------------------
-  // Update Task Details
-  // -----------------------------------------------
+  // ===============================================
+  // UPDATE TASK DETAILS
+  // ===============================================
 
   updateTask: async (taskId, taskData) => {
     const response = await api.put(
@@ -53,9 +53,9 @@ export const taskService = {
     return response.data;
   },
 
-  // -----------------------------------------------
-  // Assign Members
-  // -----------------------------------------------
+  // ===============================================
+  // ASSIGN MEMBERS
+  // ===============================================
 
   assignTaskMembers: async (taskId, memberIds) => {
     const response = await api.patch(
@@ -68,9 +68,9 @@ export const taskService = {
     return response.data;
   },
 
-  // -----------------------------------------------
-  // Update Progress
-  // -----------------------------------------------
+  // ===============================================
+  // UPDATE TASK PROGRESS
+  // ===============================================
 
   updateTaskProgress: async (taskId, progress) => {
     const response = await api.patch(
@@ -83,9 +83,9 @@ export const taskService = {
     return response.data;
   },
 
-  // -----------------------------------------------
-  // Submit Task
-  // -----------------------------------------------
+  // ===============================================
+  // SUBMIT TASK
+  // ===============================================
 
   submitTask: async (taskId, submissionData) => {
     const response = await api.post(
@@ -99,9 +99,9 @@ export const taskService = {
     return response.data;
   },
 
-  // -----------------------------------------------
-  // Review Task
-  // -----------------------------------------------
+  // ===============================================
+  // REVIEW TASK
+  // ===============================================
 
   reviewTask: async (taskId, reviewData) => {
     const response = await api.patch(
@@ -115,9 +115,36 @@ export const taskService = {
     return response.data;
   },
 
-  // -----------------------------------------------
-  // Delete Task
-  // -----------------------------------------------
+  // ===============================================
+  // ADD TASK COMMENT
+  // ===============================================
+
+  addTaskComment: async (taskId, message) => {
+    const response = await api.post(
+      `/tasks/${taskId}/comments`,
+      {
+        message,
+      }
+    );
+
+    return response.data;
+  },
+
+  // ===============================================
+  // GET TASK COMMENTS
+  // ===============================================
+
+  getTaskComments: async (taskId) => {
+    const response = await api.get(
+      `/tasks/${taskId}/comments`
+    );
+
+    return response.data;
+  },
+
+  // ===============================================
+  // DELETE TASK
+  // ===============================================
 
   deleteTask: async (taskId) => {
     const response = await api.delete(

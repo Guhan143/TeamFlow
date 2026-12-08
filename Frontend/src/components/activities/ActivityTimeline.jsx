@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, AlertCircle, Activity } from "lucide-react";
 
@@ -33,6 +32,13 @@ export default function ActivityTimeline({
   const [error, setError] = useState("");
 
   const fetchActivities = useCallback(async () => {
+    if (!taskId && !projectId) {
+      setActivities([]);
+      setError("Task or project information is missing.");
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError("");

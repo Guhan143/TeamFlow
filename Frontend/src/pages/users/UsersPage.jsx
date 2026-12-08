@@ -1,5 +1,15 @@
+
 import { useCallback, useEffect, useState } from "react";
-import { Users, UserPlus, UserCheck, UserX, RefreshCw } from "lucide-react";
+import {
+  Users,
+  UserPlus,
+  UserCheck,
+  RefreshCw,
+  ShieldCheck,
+  Briefcase,
+  Crown,
+  UserRound,
+} from "lucide-react";
 
 import { usersService } from "../../services/usersService";
 import { getErrorMessage } from "../../utils/getErrorMessage";
@@ -26,9 +36,12 @@ export default function UsersPage() {
   const [total, setTotal] = useState(0);
 
   const [stats, setStats] = useState({
+    totalUsers: 0,
     active: 0,
-    inactive: 0,
     admins: 0,
+    managers: 0,
+    teamLeaders: 0,
+    members: 0,
   });
 
   const [loading, setLoading] = useState(true);
@@ -86,25 +99,34 @@ export default function UsersPage() {
     } catch (err) {
       console.error("Users API error:", err.response?.data || err);
 
-      setError(getErrorMessage(err, "Unable to load users."));
+      setError(
+        getErrorMessage(err, "Unable to load users.")
+      );
     } finally {
       setLoading(false);
     }
   }, [role, status, debouncedSearch, page]);
 
   // =========================================
-  // FETCH GLOBAL STATISTICS
+  // FETCH GLOBAL USER STATISTICS
   // =========================================
+
   const fetchStats = useCallback(async () => {
     try {
-      const [active, inactive, admins] = await Promise.all([
+      const [
+        allUsers,
+        activeUsers,
+        admins,
+        managers,
+        teamLeaders,
+        members,
+      ] = await Promise.all([
         usersService.getUsers({
-          is_active: true,
           limit: 1,
         }),
 
         usersService.getUsers({
-          is_active: false,
+          is_active: true,
           limit: 1,
         }),
 
@@ -112,15 +134,36 @@ export default function UsersPage() {
           role: "admin",
           limit: 1,
         }),
+
+        usersService.getUsers({
+          role: "team_manager",
+          limit: 1,
+        }),
+
+        usersService.getUsers({
+          role: "team_leader",
+          limit: 1,
+        }),
+
+        usersService.getUsers({
+          role: "member",
+          limit: 1,
+        }),
       ]);
 
       setStats({
-        active: active.total || 0,
-        inactive: inactive.total || 0,
+        totalUsers: allUsers.total || 0,
+        active: activeUsers.total || 0,
         admins: admins.total || 0,
+        managers: managers.total || 0,
+        teamLeaders: teamLeaders.total || 0,
+        members: members.total || 0,
       });
     } catch (err) {
-      console.error("User statistics error:", err);
+      console.error(
+        "User statistics error:",
+        err.response?.data || err
+      );
     }
   }, []);
 
@@ -152,9 +195,14 @@ export default function UsersPage() {
 
       setSelectedUser(response);
     } catch (err) {
-      console.error("User details API error:", err.response?.data || err);
+      console.error(
+        "User details API error:",
+        err.response?.data || err
+      );
 
-      setDetailsError(getErrorMessage(err, "Unable to load user details."));
+      setDetailsError(
+        getErrorMessage(err, "Unable to load user details.")
+      );
     } finally {
       setDetailsLoading(false);
     }
@@ -196,7 +244,10 @@ export default function UsersPage() {
       setShowForm(false);
       setEditingUser(null);
 
-      await Promise.all([fetchUsers(), fetchStats()]);
+      await Promise.all([
+        fetchUsers(),
+        fetchStats(),
+      ]);
     } finally {
       setSaving(false);
     }
@@ -207,20 +258,30 @@ export default function UsersPage() {
   // =========================================
 
   const handleToggleStatus = async (user) => {
-    const action = user.is_active ? "deactivate" : "activate";
+    const action = user.is_active
+      ? "deactivate"
+      : "activate";
 
     const confirmed = window.confirm(
-      `Are you sure you want to ${action} ${user.name}?`,
+      `Are you sure you want to ${action} ${user.name}?`
     );
 
     if (!confirmed) return;
 
     try {
-      await usersService.updateUserStatus(user.id, !user.is_active);
+      await usersService.updateUserStatus(
+        user.id,
+        !user.is_active
+      );
 
-      await Promise.all([fetchUsers(), fetchStats()]);
+      await Promise.all([
+        fetchUsers(),
+        fetchStats(),
+      ]);
     } catch (err) {
-      window.alert(getErrorMessage(err, "Unable to update user status."));
+      window.alert(
+        getErrorMessage(err, "Unable to update user status.")
+      );
     }
   };
 
@@ -270,7 +331,10 @@ export default function UsersPage() {
     setRefreshing(true);
 
     try {
-      await Promise.all([fetchUsers(), fetchStats()]);
+      await Promise.all([
+        fetchUsers(),
+        fetchStats(),
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -280,7 +344,10 @@ export default function UsersPage() {
   // PAGINATION
   // =========================================
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(total / PAGE_SIZE)
+  );
 
   // =========================================
   // RENDER
@@ -288,6 +355,7 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-6">
+
       {/* PAGE HEADER */}
 
       <PageHeader
@@ -307,7 +375,11 @@ export default function UsersPage() {
               Refresh
             </Button>
 
-            <Button type="button" variant="primary" onClick={openCreate}>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={openCreate}
+            >
               <UserPlus size={17} />
               Add User
             </Button>
@@ -317,10 +389,11 @@ export default function UsersPage() {
 
       {/* KPI CARDS */}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+
         <KpiCard
           title="Total Users"
-          value={stats.active + stats.inactive}
+          value={stats.totalUsers}
           icon={Users}
           iconColor="primary"
         />
@@ -333,11 +406,33 @@ export default function UsersPage() {
         />
 
         <KpiCard
-          title="Inactive Users"
-          value={stats.inactive}
-          icon={UserX}
-          iconColor="danger"
+          title="Admin Users"
+          value={stats.admins}
+          icon={ShieldCheck}
+          iconColor="primary"
         />
+
+        <KpiCard
+          title="Team Managers"
+          value={stats.managers}
+          icon={Briefcase}
+          iconColor="info"
+        />
+
+        <KpiCard
+          title="Team Leaders"
+          value={stats.teamLeaders}
+          icon={Crown}
+          iconColor="warning"
+        />
+
+        <KpiCard
+          title="Members"
+          value={stats.members}
+          icon={UserRound}
+          iconColor="success"
+        />
+
       </div>
 
       {/* FILTERS */}
@@ -383,7 +478,11 @@ export default function UsersPage() {
         user={editingUser}
         saving={saving}
         onClose={closeForm}
-        onSubmit={editingUser ? handleUpdate : handleCreate}
+        onSubmit={
+          editingUser
+            ? handleUpdate
+            : handleCreate
+        }
       />
 
       {/* DETAILS LOADING */}
@@ -401,6 +500,7 @@ export default function UsersPage() {
       {detailsError && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] p-5">
+
             <h3 className="font-semibold text-[var(--tf-text)]">
               Unable to load user details
             </h3>
@@ -410,17 +510,25 @@ export default function UsersPage() {
             </p>
 
             <div className="mt-4 flex justify-end">
-              <Button variant="primary" onClick={() => setDetailsError("")}>
+              <Button
+                variant="primary"
+                onClick={() => setDetailsError("")}
+              >
                 Close
               </Button>
             </div>
+
           </div>
         </div>
       )}
 
       {/* USER DETAILS MODAL */}
 
-      <UserDetailsModal user={selectedUser} onClose={closeDetails} />
+      <UserDetailsModal
+        user={selectedUser}
+        onClose={closeDetails}
+      />
+
     </div>
   );
 }

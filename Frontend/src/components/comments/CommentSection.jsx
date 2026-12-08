@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   MessageSquare,
@@ -83,9 +82,7 @@ export default function CommentSection({
 
       const uniqueIds = [
         ...new Set(
-          comments
-            .map((comment) => String(comment.user_id))
-            .filter(Boolean),
+          comments.map((comment) => String(comment.user_id)).filter(Boolean),
         ),
       ];
 
@@ -197,8 +194,7 @@ export default function CommentSection({
     () =>
       [...comments].sort(
         (a, b) =>
-          new Date(a.created_at).getTime() -
-          new Date(b.created_at).getTime(),
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
       ),
     [comments],
   );
@@ -228,10 +224,7 @@ export default function CommentSection({
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--tf-border)] px-5 py-5 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--tf-primary)]/10">
-            <MessagesSquare
-              size={21}
-              className="text-[var(--tf-primary)]"
-            />
+            <MessagesSquare size={21} className="text-[var(--tf-primary)]" />
           </div>
 
           <div className="min-w-0">
@@ -257,10 +250,7 @@ export default function CommentSection({
           disabled={loading}
           className="inline-flex items-center gap-2 rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)] px-3.5 py-2.5 text-xs font-medium text-[var(--tf-text)] transition-colors hover:bg-[var(--tf-surface-secondary)] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <RefreshCw
-            size={14}
-            className={loading ? "animate-spin" : ""}
-          />
+          <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
           Refresh
         </button>
       </div>
@@ -269,10 +259,7 @@ export default function CommentSection({
         {/* Feedback messages */}
         {error && (
           <div className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/5 p-3.5">
-            <AlertCircle
-              size={17}
-              className="mt-0.5 shrink-0 text-red-500"
-            />
+            <AlertCircle size={17} className="mt-0.5 shrink-0 text-red-500" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-red-500">
                 Something went wrong
@@ -293,10 +280,7 @@ export default function CommentSection({
 
         {success && (
           <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3.5 py-3">
-            <CheckCircle2
-              size={17}
-              className="shrink-0 text-emerald-500"
-            />
+            <CheckCircle2 size={17} className="shrink-0 text-emerald-500" />
             <p className="text-sm text-emerald-600 dark:text-emerald-400">
               {success}
             </p>
@@ -304,20 +288,14 @@ export default function CommentSection({
         )}
 
         {/* New comment */}
-        <CommentForm
-          onSubmit={handleCreate}
-          submitting={submitting}
-        />
+        <CommentForm onSubmit={handleCreate} submitting={submitting} />
 
         {/* Conversation */}
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="flex items-center gap-2 text-sm font-semibold text-[var(--tf-text)]">
-                <MessageSquare
-                  size={15}
-                  className="text-[var(--tf-muted)]"
-                />
+                <MessageSquare size={15} className="text-[var(--tf-muted)]" />
                 Conversation
               </h4>
               <p className="mt-1 text-xs text-[var(--tf-muted)]">

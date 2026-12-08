@@ -110,13 +110,14 @@ def get_date(value):
 
 
 def is_between(value, start_date=None, end_date=None):
-    value = get_date(value)
-
-    if value is None:
-        return True
+    value = normalize_datetime(value)
 
     start_date = normalize_datetime(start_date)
     end_date = normalize_datetime(end_date)
+
+    # A record without a date cannot match an active date filter.
+    if value is None:
+        return False
 
     if start_date and value < start_date:
         return False
@@ -336,9 +337,15 @@ def apply_report_access(data, current_user):
             for project in manager_projects
         )
 
+        # A manager can only see tasks belonging to:
+        # 1. Their accessible projects
+        # 2. Their managed teams
         manager_tasks = [
             task for task in tasks
-            if str(task.get("project_id")) in manager_project_ids
+            if (
+                str(task.get("project_id")) in manager_project_ids
+                and str(task.get("team_id")) in manager_team_ids
+            )
         ]
 
         visible_user_ids = set()
@@ -357,6 +364,10 @@ def apply_report_access(data, current_user):
                     team.get("member_ids", [])
                 )
             )
+
+        # Include the current manager so their own name resolves
+        # in project/team reports instead of "Unknown User".
+        visible_user_ids.add(user_id)
 
         manager_users = [
             user for user in users
@@ -493,36 +504,39 @@ def apply_report_access(data, current_user):
 def apply_filters(data, filters):
 
     start_date = normalize_datetime(
-        filters.start_date
+        getattr(filters, "start_date", None)
     )
-
     end_date = normalize_datetime(
-        filters.end_date
+        getattr(filters, "end_date", None)
     )
 
     if start_date and end_date and start_date > end_date:
-        raise ValueError(
-            "Start date cannot be after end date"
-        )
+        raise ValueError("Start date cannot be after end date")
+
+    project_id = getattr(filters, "project_id", None)
+    team_id = getattr(filters, "team_id", None)
+    member_id = getattr(filters, "member_id", None)
+    task_status = getattr(filters, "status", None)
+    project_status = getattr(filters, "project_status", None)
+    priority = getattr(filters, "priority", None)
 
     projects = data["projects"]
     teams = data["teams"]
     tasks = data["tasks"]
+    users = data["users"]
 
+    # --------------------------------------------------
     # PROJECT FILTER
-    if filters.project_id:
+    # --------------------------------------------------
 
+    if project_id:
         projects = [
             project for project in projects
-            if same_id(
-                project.get("_id"),
-                filters.project_id
-            )
+            if same_id(project.get("_id"), project_id)
         ]
 
         project_ids = id_list(
-            project["_id"]
-            for project in projects
+            project["_id"] for project in projects
         )
 
         tasks = [
@@ -530,64 +544,96 @@ def apply_filters(data, filters):
             if str(task.get("project_id")) in project_ids
         ]
 
+    # --------------------------------------------------
     # TEAM FILTER
-    if filters.team_id:
+    # --------------------------------------------------
 
+    if team_id:
         teams = [
             team for team in teams
-            if same_id(
-                team.get("_id"),
-                filters.team_id
+            if same_id(team.get("_id"), team_id)
+        ]
+
+        projects = [
+            project for project in projects
+            if str(team_id) in id_list(
+                project.get("team_ids", [])
             )
         ]
 
         tasks = [
             task for task in tasks
-            if same_id(
-                task.get("team_id"),
-                filters.team_id
-            )
+            if same_id(task.get("team_id"), team_id)
         ]
 
+    # --------------------------------------------------
+    # PROJECT STATUS FILTER
+    # Filters projects, then scopes tasks to those projects.
+    # --------------------------------------------------
+
+    if project_status:
+        projects = [
+            project for project in projects
+            if project.get("status") == project_status
+        ]
+
+        project_ids = id_list(
+            project["_id"] for project in projects
+        )
+
+        tasks = [
+            task for task in tasks
+            if str(task.get("project_id")) in project_ids
+        ]
+
+    # --------------------------------------------------
     # MEMBER FILTER
-    if filters.member_id:
+    # --------------------------------------------------
 
+    if member_id:
         tasks = [
             task for task in tasks
-            if filters.member_id in id_list(
+            if str(member_id) in id_list(
                 task.get("assigned_member_ids", [])
             )
         ]
 
-    # STATUS FILTER
-    if filters.status:
+        users = [
+            user for user in users
+            if same_id(user.get("_id"), member_id)
+        ]
 
+    # --------------------------------------------------
+    # TASK STATUS FILTER
+    # Only filters tasks; projects are left untouched.
+    # --------------------------------------------------
+
+    if task_status:
         tasks = [
             task for task in tasks
-            if task.get("status") == filters.status
+            if task.get("status") == task_status
         ]
 
-        projects = [
-            project for project in projects
-            if project.get("status") == filters.status
-        ]
-
+    # --------------------------------------------------
     # PRIORITY FILTER
-    if filters.priority:
+    # --------------------------------------------------
 
+    if priority:
         tasks = [
             task for task in tasks
-            if task.get("priority") == filters.priority
+            if task.get("priority") == priority
         ]
 
         projects = [
             project for project in projects
-            if project.get("priority") == filters.priority
+            if project.get("priority") == priority
         ]
 
+    # --------------------------------------------------
     # CREATED DATE FILTER
-    if start_date or end_date:
+    # --------------------------------------------------
 
+    if start_date or end_date:
         tasks = [
             task for task in tasks
             if is_between(
@@ -608,9 +654,10 @@ def apply_filters(data, filters):
 
     return {
         **data,
+        "users": users,
         "projects": projects,
         "teams": teams,
-        "tasks": tasks
+        "tasks": tasks,
     }
 
 
@@ -1198,7 +1245,8 @@ def get_productivity_trends(current_user, filters=None):
         filters
     )
 
-    period = filters.period if filters else "daily"
+    period = getattr(filters, "period", None) if filters else None
+    period = period or "daily"
 
     created_counts = defaultdict(int)
     completed_counts = defaultdict(int)
@@ -1266,6 +1314,20 @@ def get_productivity_trends(current_user, filters=None):
 # CSV EXPORT
 # --------------------------------------------------
 
+def format_csv_value(value):
+
+    if isinstance(value, datetime):
+        return value.isoformat()
+
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value)
+
+    if isinstance(value, dict):
+        return str(value)
+
+    return value
+
+
 def export_report_csv(report_type, current_user, filters=None):
 
     report_functions = {
@@ -1277,15 +1339,42 @@ def export_report_csv(report_type, current_user, filters=None):
 
     if report_type == "deadlines":
 
-        data = get_deadline_report(
+        deadline_data = get_deadline_report(
             current_user,
             filters
         )
 
-        rows = (
-            data["overdue_tasks"]
-            + data["upcoming_tasks"]
-        )
+        rows = []
+
+        # Task deadlines
+        for item in deadline_data["overdue_tasks"]:
+            rows.append({
+                "record_type": "Task",
+                "deadline_status": "Overdue",
+                **item
+            })
+
+        for item in deadline_data["upcoming_tasks"]:
+            rows.append({
+                "record_type": "Task",
+                "deadline_status": "Upcoming",
+                **item
+            })
+
+        # Project deadlines
+        for item in deadline_data["overdue_projects"]:
+            rows.append({
+                "record_type": "Project",
+                "deadline_status": "Overdue",
+                **item
+            })
+
+        for item in deadline_data["upcoming_projects"]:
+            rows.append({
+                "record_type": "Project",
+                "deadline_status": "Upcoming",
+                **item
+            })
 
     else:
 
@@ -1309,14 +1398,20 @@ def export_report_csv(report_type, current_user, filters=None):
         output.write("No report records found\n")
         return output.getvalue()
 
-    fieldnames = list(
-        rows[0].keys()
-    )
+    # Task and project deadline rows have different keys,
+    # so build the header from the union of all row keys.
+    fieldnames = []
+
+    for row in rows:
+        for key in row.keys():
+            if key not in fieldnames:
+                fieldnames.append(key)
 
     writer = csv.DictWriter(
         output,
         fieldnames=fieldnames,
-        extrasaction="ignore"
+        extrasaction="ignore",
+        restval=""
     )
 
     writer.writeheader()
@@ -1324,13 +1419,7 @@ def export_report_csv(report_type, current_user, filters=None):
     for row in rows:
 
         writer.writerow({
-            key: (
-                value.isoformat()
-                if isinstance(value, datetime)
-                else str(value)
-                if isinstance(value, (dict, list))
-                else value
-            )
+            key: format_csv_value(value)
             for key, value in row.items()
         })
 

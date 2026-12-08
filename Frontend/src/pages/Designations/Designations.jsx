@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BriefcaseBusiness, Plus, RefreshCw, X } from "lucide-react";
 
@@ -137,9 +136,7 @@ export default function Designations() {
         search: filters.search?.trim() || undefined,
         department_id: filters.department_id || undefined,
         is_active:
-          filters.status === ""
-            ? undefined
-            : filters.status === "active",
+          filters.status === "" ? undefined : filters.status === "active",
       });
 
       if (requestId !== requestIdRef.current) return;
@@ -204,10 +201,7 @@ export default function Designations() {
         departments: departmentResponse?.total ?? 0,
       });
     } catch (err) {
-      console.error(
-        "Unable to load designation supporting data:",
-        err
-      );
+      console.error("Unable to load designation supporting data:", err);
     }
   }, []);
 
@@ -227,10 +221,7 @@ export default function Designations() {
   // PAGINATION
   // --------------------------------
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(totalItems / PAGE_SIZE)
-  );
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
 
   useEffect(() => {
     if (!loading && page > totalPages) {
@@ -256,10 +247,7 @@ export default function Designations() {
       setFormOpen(false);
       setSelectedDesignation(null);
 
-      await Promise.all([
-        loadDesignations(),
-        loadSupportingData(),
-      ]);
+      await Promise.all([loadDesignations(), loadSupportingData()]);
     } catch (err) {
       setActionError(getErrorMessage(err));
       throw err;
@@ -278,7 +266,7 @@ export default function Designations() {
     const confirmed = window.confirm(
       nextStatus
         ? `Activate "${designation.name}"?`
-        : `Deactivate "${designation.name}"?`
+        : `Deactivate "${designation.name}"?`,
     );
 
     if (!confirmed) return;
@@ -290,10 +278,7 @@ export default function Designations() {
         is_active: nextStatus,
       });
 
-      await Promise.all([
-        loadDesignations(),
-        loadSupportingData(),
-      ]);
+      await Promise.all([loadDesignations(), loadSupportingData()]);
     } catch (err) {
       setActionError(getErrorMessage(err));
     }
@@ -328,10 +313,7 @@ export default function Designations() {
   // --------------------------------
 
   const handleRefresh = async () => {
-    await Promise.all([
-      loadDesignations(),
-      loadSupportingData(),
-    ]);
+    await Promise.all([loadDesignations(), loadSupportingData()]);
   };
 
   // --------------------------------
@@ -340,7 +322,6 @@ export default function Designations() {
 
   return (
     <div className="space-y-6">
-
       <SectionHeader
         title="Designations"
         description="Manage professional roles and associate them with departments."
@@ -424,7 +405,6 @@ export default function Designations() {
         onClose={closeDetailsModal}
         designation={detailsDesignation}
       />
-
     </div>
   );
 }

@@ -2,11 +2,13 @@
 from datetime import datetime
 from typing import Optional, Literal
 
+from bson import ObjectId
+
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    field_validator,
+    field_validator
 )
 
 
@@ -14,7 +16,10 @@ from pydantic import (
 # Allocation Status
 # -----------------------------------------
 
-AllocationStatus = Literal["active", "released"]
+AllocationStatus = Literal[
+    "active",
+    "released"
+]
 
 
 # -----------------------------------------
@@ -24,7 +29,9 @@ AllocationStatus = Literal["active", "released"]
 class AllocationCreate(BaseModel):
 
     resource_request_id: str
+
     project_id: str
+
     team_id: str
 
     member_ids: list[str] = Field(
@@ -44,23 +51,29 @@ class AllocationCreate(BaseModel):
     )
     @classmethod
     def validate_ids(cls, value: str) -> str:
+
         value = value.strip()
 
-        if not value:
-            raise ValueError("ID cannot be empty")
+        if not ObjectId.is_valid(value):
+            raise ValueError("Invalid ID format")
 
         return value
 
     @field_validator("member_ids")
     @classmethod
-    def validate_member_ids(cls, values: list[str]) -> list[str]:
+    def validate_member_ids(
+        cls,
+        values: list[str]
+    ) -> list[str]:
+
         cleaned = []
 
         for member_id in values:
+
             member_id = member_id.strip()
 
-            if not member_id:
-                raise ValueError("Member ID cannot be empty")
+            if not ObjectId.is_valid(member_id):
+                raise ValueError("Invalid member ID")
 
             if member_id in cleaned:
                 raise ValueError(
@@ -79,6 +92,7 @@ class AllocationCreate(BaseModel):
     ) -> Optional[str]:
 
         if value is not None:
+
             value = value.strip()
 
             if not value:
@@ -108,6 +122,7 @@ class AllocationUpdate(BaseModel):
     ) -> Optional[str]:
 
         if value is not None:
+
             value = value.strip()
 
             if not value:
@@ -124,12 +139,13 @@ class AllocationResponse(BaseModel):
 
     id: str
 
-    # Optional temporarily for existing legacy records.
-    # New allocations will always receive a reference.
+    # Optional for legacy allocation records.
     allocation_number: Optional[str] = None
 
     resource_request_id: str
+
     project_id: str
+
     team_id: str
 
     member_ids: list[str]
@@ -141,6 +157,7 @@ class AllocationResponse(BaseModel):
     notes: Optional[str] = None
 
     created_at: datetime
+
     updated_at: datetime
 
     model_config = ConfigDict(

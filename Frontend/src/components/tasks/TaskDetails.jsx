@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import {
   X,
   CalendarDays,
@@ -13,12 +12,8 @@ import {
   ClipboardList,
 } from "lucide-react";
 
-import projectService from "../../services/projectService";
-import { getTeamById } from "../../services/teamService";
-import { usersService } from "../../services/usersService";
-
 import ActivityTimeline from "../activities/ActivityTimeline";
-import CommentSection from "../comments/CommentSection";
+import TaskDiscussion from "./TaskDiscussion";
 
 const statusConfig = {
   todo: {
@@ -54,34 +49,64 @@ const priorityConfig = {
   urgent: "bg-red-500/10 text-red-500",
 };
 
-function getDisplayName(data, type) {
-  if (!data) return null;
+function getId(value) {
+  if (!value) return "";
 
-  if (type === "project") {
-    return (
-      data.project_name || data.name || data.title || data.project?.name || null
-    );
+  if (typeof value === "object") {
+    return String(value.id || value._id || "");
   }
 
-  if (type === "team") {
-    return data.team_name || data.name || data.team?.name || null;
-  }
+  return String(value);
+}
 
-  const fullName = [data.first_name, data.last_name].filter(Boolean).join(" ");
+function getDisplayName(value) {
+  if (!value) return "";
+
+  if (typeof value === "string") return value;
 
   return (
-    data.full_name ||
-    data.name ||
-    fullName ||
-    data.username ||
-    data.email ||
-    null
+    value.name ||
+    value.full_name ||
+    [value.first_name, value.last_name].filter(Boolean).join(" ") ||
+    value.username ||
+    value.email ||
+    ""
   );
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatDateTime(value) {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function InfoItem({ icon: Icon, label, children }) {
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex min-w-0 items-start gap-3">
       <div className="rounded-lg bg-[var(--tf-surface-secondary)] p-2 text-[var(--tf-muted)]">
         <Icon size={17} />
       </div>
@@ -89,7 +114,7 @@ function InfoItem({ icon: Icon, label, children }) {
       <div className="min-w-0">
         <p className="text-xs text-[var(--tf-muted)]">{label}</p>
 
-        <div className="mt-1 break-all text-sm font-medium text-[var(--tf-text)]">
+        <div className="mt-1 break-words text-sm font-medium text-[var(--tf-text)]">
           {children || "—"}
         </div>
       </div>
@@ -97,72 +122,37 @@ function InfoItem({ icon: Icon, label, children }) {
   );
 }
 
+function PersonItem({ member }) {
+  const name = getDisplayName(member);
+
+  if (!name) return null;
+
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-[var(--tf-border)] p-3">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--tf-primary)]/10 text-sm font-semibold text-[var(--tf-primary)]">
+        {name.charAt(0).toUpperCase()}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-[var(--tf-text)]">
+          {name}
+        </p>
+
+        {member.designation && (
+          <p className="mt-0.5 text-xs text-[var(--tf-muted)]">
+            {member.designation}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function TaskDetails({ task, onClose, currentUser }) {
-  const [relatedNames, setRelatedNames] = useState({
-    project: "",
-    team: "",
-    creator: "",
-  });
-
-  const [namesLoading, setNamesLoading] = useState(false);
-
-  useEffect(() => {
-    if (!task) return;
-
-    let cancelled = false;
-
-    const fetchRelatedNames = async () => {
-      setNamesLoading(true);
-
-      const [projectResult, teamResult, creatorResult] =
-        await Promise.allSettled([
-          task.project_id
-            ? projectService.getProjectById(task.project_id)
-            : Promise.resolve(null),
-
-          task.team_id ? getTeamById(task.team_id) : Promise.resolve(null),
-
-          task.created_by
-            ? usersService.getUserById(task.created_by)
-            : Promise.resolve(null),
-        ]);
-
-      if (cancelled) return;
-
-      setRelatedNames({
-        project:
-          projectResult.status === "fulfilled"
-            ? getDisplayName(projectResult.value, "project")
-            : null,
-
-        team:
-          teamResult.status === "fulfilled"
-            ? getDisplayName(teamResult.value, "team")
-            : null,
-
-        creator:
-          creatorResult.status === "fulfilled"
-            ? getDisplayName(creatorResult.value, "user")
-            : null,
-      });
-
-      setNamesLoading(false);
-    };
-
-    fetchRelatedNames();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [task?.id, task?._id, task?.project_id, task?.team_id, task?.created_by]);
-
   if (!task) return null;
 
-  const taskId = String(task.id || task._id || "");
-  const projectId =
-    typeof task.project_id === "object"
-      ? String(task.project_id?.id || task.project_id?._id || "")
-      : String(task.project_id || "");
+  const taskId = getId(task.id || task._id);
+
   const status = statusConfig[task.status] || {
     label: task.status || "Unknown",
     style: "bg-slate-500/10 text-slate-500",
@@ -172,14 +162,41 @@ export default function TaskDetails({ task, onClose, currentUser }) {
 
   const progress = Math.min(100, Math.max(0, Number(task.progress) || 0));
 
-  const dueDate = task.due_date
-    ? new Date(task.due_date).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      })
-    : "—";
+  // Use information already present in the task response.
+  const projectName =
+    getDisplayName(task.project) ||
+    task.project_name ||
+    "Project details unavailable";
 
+  const teamName =
+    getDisplayName(task.team) || task.team_name || "Team details unavailable";
+
+  const creatorName =
+    getDisplayName(task.created_by_user) ||
+    task.created_by_name ||
+    (getId(task.created_by) && getId(task.created_by) === getId(currentUser)
+      ? getDisplayName(currentUser)
+      : "") ||
+    "Creator details unavailable";
+
+  const assignedMembers = Array.isArray(task.assigned_members)
+    ? task.assigned_members
+    : [];
+
+  const assignedCount = Array.isArray(task.assigned_member_ids)
+    ? task.assigned_member_ids.length
+    : assignedMembers.length;
+
+  const attachments = Array.isArray(task.submission?.attachment_urls)
+    ? task.submission.attachment_urls
+    : [];
+
+  const submissionRole =
+    task.submission?.submitted_by_role === "team_leader"
+      ? "Team Leader"
+      : task.submission?.submitted_by_role === "member"
+        ? "Member"
+        : "Team Member";
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/50"
@@ -198,7 +215,7 @@ export default function TaskDetails({ task, onClose, currentUser }) {
             </h2>
 
             <p className="mt-1 text-xs text-[var(--tf-muted)]">
-              View task information and submission details
+              View task information, progress and submissions.
             </p>
           </div>
 
@@ -214,7 +231,7 @@ export default function TaskDetails({ task, onClose, currentUser }) {
 
         {/* Content */}
         <div className="flex-1 space-y-7 overflow-y-auto p-6">
-          {/* Task title */}
+          {/* Task title and status */}
           <section>
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -263,9 +280,13 @@ export default function TaskDetails({ task, onClose, currentUser }) {
             </div>
 
             <p className="mt-2 text-xs text-[var(--tf-muted)]">
-              {progress === 100
-                ? "Work submitted for review."
-                : `${progress}% of the task completed.`}
+              {task.status === "review"
+                ? "Your work is waiting for review."
+                : task.status === "completed"
+                  ? "This task has been completed."
+                  : task.status === "changes_requested"
+                    ? "Changes have been requested. Update your work and resubmit."
+                    : `${progress}% of the task completed.`}
             </p>
           </section>
 
@@ -285,31 +306,41 @@ export default function TaskDetails({ task, onClose, currentUser }) {
               </InfoItem>
 
               <InfoItem icon={CalendarDays} label="Due date">
-                {dueDate}
+                {formatDate(task.due_date)}
               </InfoItem>
 
               <InfoItem icon={FolderKanban} label="Project">
-                {namesLoading
-                  ? "Loading..."
-                  : relatedNames.project || "Project unavailable"}
+                {projectName}
               </InfoItem>
 
               <InfoItem icon={UsersRound} label="Team">
-                {namesLoading
-                  ? "Loading..."
-                  : relatedNames.team || "Team unavailable"}
+                {teamName}
               </InfoItem>
 
               <InfoItem icon={User} label="Created by">
-                {namesLoading
-                  ? "Loading..."
-                  : relatedNames.creator || "User unavailable"}
+                {creatorName}
               </InfoItem>
+
               <InfoItem icon={Users} label="Assigned members">
-                {task.assigned_member_ids?.length || 0} members
+                {assignedCount} members
               </InfoItem>
             </div>
           </section>
+
+          {/* Assigned member names when populated */}
+          {assignedMembers.length > 0 && (
+            <section>
+              <h4 className="mb-3 font-semibold text-[var(--tf-text)]">
+                Assigned Members
+              </h4>
+
+              <div className="space-y-2">
+                {assignedMembers.map((member) => (
+                  <PersonItem key={getId(member)} member={member} />
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Submission */}
           {task.submission && (
@@ -329,8 +360,15 @@ export default function TaskDetails({ task, onClose, currentUser }) {
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--tf-text)]">
                 {task.submission.submission_note || "No submission note."}
               </p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--tf-muted)]">
+                <span>Submitted by: {submissionRole}</span>
 
-              {task.submission.attachment_urls?.length > 0 && (
+                {task.submission.submitted_at && (
+                  <span>{formatDateTime(task.submission.submitted_at)}</span>
+                )}
+              </div>
+
+              {attachments.length > 0 && (
                 <div className="mt-5">
                   <div className="mb-3 flex items-center gap-2">
                     <Paperclip size={16} />
@@ -341,12 +379,12 @@ export default function TaskDetails({ task, onClose, currentUser }) {
                   </div>
 
                   <div className="space-y-2">
-                    {task.submission.attachment_urls.map((url, index) => (
+                    {attachments.map((url, index) => (
                       <a
                         key={`${url}-${index}`}
                         href={url}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="block break-all rounded-lg bg-[var(--tf-surface-secondary)] p-3 text-sm text-[var(--tf-primary)] hover:underline"
                       >
                         Attachment {index + 1}
@@ -359,20 +397,19 @@ export default function TaskDetails({ task, onClose, currentUser }) {
           )}
 
           {/* Review feedback */}
-          {task.review_note && (
+          {(task.review_note || task.reviewed_at) && (
             <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
               <h4 className="font-semibold text-[var(--tf-text)]">
                 Review feedback
               </h4>
 
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--tf-muted)]">
-                {task.review_note}
+                {task.review_note || "No additional review comments."}
               </p>
 
               {task.reviewed_at && (
                 <p className="mt-3 text-xs text-[var(--tf-muted)]">
-                  Reviewed on:{" "}
-                  {new Date(task.reviewed_at).toLocaleDateString("en-IN")}
+                  Reviewed on: {formatDateTime(task.reviewed_at)}
                 </p>
               )}
             </section>
@@ -381,12 +418,8 @@ export default function TaskDetails({ task, onClose, currentUser }) {
           {/* Task Activity History */}
           <ActivityTimeline taskId={taskId} />
 
-          {/* Task Comments */}
-          <CommentSection
-            projectId={projectId}
-            taskId={taskId}
-            currentUser={currentUser}
-          />
+          {/* Task Discussion */}
+          <TaskDiscussion taskId={taskId} />
         </div>
 
         {/* Footer */}

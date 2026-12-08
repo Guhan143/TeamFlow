@@ -26,9 +26,11 @@ from app.services.user_service import (
     update_user,
     update_user_status,
     get_current_user_profile,
-    update_current_user_profile
+    update_current_user_profile,
+    list_manager_members,
+    get_team_leader_member_details,
+    get_manager_member_details,
 )
-
 
 from app.models.user import UserRole
 
@@ -189,4 +191,75 @@ def update_my_profile(
     return update_current_user_profile(
         current_user,
         profile_data
+    )
+
+
+# =========================================
+# MANAGER - LIST MANAGED TEAM MEMBERS
+# =========================================
+
+@router.get("/manager/members")
+def get_manager_team_members(
+    search: Optional[str] = Query(
+        default=None,
+        max_length=100,
+    ),
+    team_id: Optional[str] = Query(
+        default=None,
+    ),
+    designation_id: Optional[str] = Query(
+        default=None,
+    ),
+    is_active: Optional[bool] = Query(
+        default=None,
+    ),
+    skip: int = Query(
+        default=0,
+        ge=0,
+    ),
+    limit: int = Query(
+        default=20,
+        ge=1,
+        le=100,
+    ),
+    current_user: dict = Depends(get_current_user),
+):
+    return list_manager_members(
+        current_user=current_user,
+        search=search,
+        team_id=team_id,
+        designation_id=designation_id,
+        is_active=is_active,
+        skip=skip,
+        limit=limit,
+    )
+
+
+# =========================================
+# MANAGER - GET MEMBER DETAILS
+# =========================================
+
+@router.get("/manager/members/{user_id}")
+def get_manager_team_member_details(
+    user_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    return get_manager_member_details(
+        user_id=user_id,
+        current_user=current_user,
+    )
+
+
+# =========================================
+# TEAM LEADER - GET MEMBER DETAILS
+# =========================================
+
+@router.get("/team-leader/members/{user_id}")
+def get_team_leader_team_member_details(
+    user_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    return get_team_leader_member_details(
+        user_id=user_id,
+        current_user=current_user,
     )

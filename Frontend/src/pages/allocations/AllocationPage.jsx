@@ -5,6 +5,7 @@ import { Layers, Plus, RefreshCw } from "lucide-react";
 // Shared components
 import PageHeader from "../../components/common/PageHeader";
 import Button from "../../components/ui/Button";
+import Card from "../../components/ui/Card";
 
 // Allocation components
 import AllocationStats from "../../components/allocations/AllocationStats";
@@ -14,14 +15,13 @@ import AllocationDetails from "../../components/allocations/AllocationDetails";
 import AllocationFormModal from "../../components/allocations/AllocationFormModal";
 import AllocationReleaseModal from "../../components/allocations/AllocationReleaseModal";
 
-// Allocation services
+// Services
 import {
   getAllocations,
   createAllocation,
   releaseAllocation,
 } from "../../services/allocationService";
 
-// Other services
 import projectService from "../../services/projectService";
 import { getTeams } from "../../services/teamService";
 import { usersService } from "../../services/usersService";
@@ -32,27 +32,21 @@ import { getSkills } from "../../services/skillService";
 import { useAuthStore } from "../../stores/authStore";
 
 // -----------------------------------------
-// Normalize API response
+// Normalize API Response
 // -----------------------------------------
 
 const normalizeList = (response, key) => {
   if (Array.isArray(response)) return response;
 
-  if (Array.isArray(response?.[key])) return response[key];
+  const candidates = [
+    response?.[key],
+    response?.items,
+    response?.data?.[key],
+    response?.data?.items,
+    response?.data,
+  ];
 
-  if (Array.isArray(response?.items)) return response.items;
-
-  if (Array.isArray(response?.data?.[key])) {
-    return response.data[key];
-  }
-
-  if (Array.isArray(response?.data?.items)) {
-    return response.data.items;
-  }
-
-  if (Array.isArray(response?.data)) return response.data;
-
-  return [];
+  return candidates.find(Array.isArray) || [];
 };
 
 // -----------------------------------------
@@ -69,11 +63,29 @@ const getId = (value) => {
   return String(value);
 };
 
+const getStatus = (value) =>
+  String(value || "").trim().toLowerCase();
+
+const findById = (items = [], id) => {
+  const targetId = getId(id);
+
+  if (!targetId || !Array.isArray(items)) return null;
+
+  return (
+    items.find((item) => getId(item) === targetId) || null
+  );
+};
+
 const getProjectName = (project) =>
-  project?.name || project?.project_name || project?.title || "";
+  project?.name ||
+  project?.project_name ||
+  project?.title ||
+  "";
 
 const getTeamName = (team) =>
-  team?.name || team?.team_name || "";
+  team?.name ||
+  team?.team_name ||
+  "";
 
 const getMemberName = (member) =>
   member?.full_name ||
@@ -83,18 +95,36 @@ const getMemberName = (member) =>
   "";
 
 // -----------------------------------------
+// Error Message
+// -----------------------------------------
+
+const getErrorMessage = (err, fallback) => {
+  const detail =
+    err?.response?.data?.detail ||
+    err?.response?.data?.message;
+
+  return typeof detail === "string" && detail.trim()
+    ? detail
+    : fallback;
+};
+
+// -----------------------------------------
 // Page
 // -----------------------------------------
 
 export default function AllocationPage() {
-  // Authentication and permissions
+  // -----------------------------------------
+  // Authentication
+  // -----------------------------------------
+
   const user = useAuthStore((state) => state.user);
-  const role = user?.role?.toLowerCase();
+
+  const role = String(user?.role || "").toLowerCase();
 
   const canManage = ["admin", "team_manager"].includes(role);
 
   // -----------------------------------------
-  // Main data
+  // Main Data
   // -----------------------------------------
 
   const [allocations, setAllocations] = useState([]);
@@ -109,10 +139,10 @@ export default function AllocationPage() {
   // -----------------------------------------
 
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState("");
 
   // -----------------------------------------
-  // Loading states
+  // Loading
   // -----------------------------------------
 
   const [loading, setLoading] = useState(true);
@@ -129,7 +159,7 @@ export default function AllocationPage() {
   const [success, setSuccess] = useState("");
 
   // -----------------------------------------
-  // Modal states
+  // Modal States
   // -----------------------------------------
 
   const [showForm, setShowForm] = useState(false);
@@ -139,7 +169,7 @@ export default function AllocationPage() {
   const [selectedAllocation, setSelectedAllocation] = useState(null);
 
   // -----------------------------------------
-  // Fetch allocations
+  // Fetch Allocations
   // -----------------------------------------
 
   const fetchAllocations = useCallback(async () => {
@@ -152,14 +182,17 @@ export default function AllocationPage() {
         limit: 100,
       });
 
-      setAllocations(normalizeList(response, "allocations"));
+      setAllocations(
+        normalizeList(response, "allocations")
+      );
     } catch (err) {
       console.error("Allocation fetch error:", err);
 
       setAllocationError(
-        err.response?.data?.detail ||
-          err.response?.data?.message ||
+        getErrorMessage(
+          err,
           "Failed to load allocation records."
+        )
       );
     } finally {
       setLoading(false);
@@ -167,7 +200,7 @@ export default function AllocationPage() {
   }, []);
 
   // -----------------------------------------
-  // Fetch form dropdown data
+  // Fetch Form Data
   // -----------------------------------------
 
   const fetchFormData = useCallback(async () => {
@@ -214,11 +247,30 @@ export default function AllocationPage() {
         }),
       ]);
 
-      const projectList = normalizeList(projectResponse, "projects");
-      const teamList = normalizeList(teamResponse, "teams");
-      const userList = normalizeList(userResponse, "users");
-      const requestList = normalizeList(requestResponse, "requests");
-      const skillList = normalizeList(skillResponse, "skills");
+      const projectList = normalizeList(
+        projectResponse,
+        "projects"
+      );
+
+      const teamList = normalizeList(
+        teamResponse,
+        "teams"
+      );
+
+      const userList = normalizeList(
+        userResponse,
+        "users"
+      );
+
+      const requestList = normalizeList(
+        requestResponse,
+        "requests"
+      );
+
+      const skillList = normalizeList(
+        skillResponse,
+        "skills"
+      );
 
       setProjects(projectList);
       setTeams(teamList);
@@ -228,16 +280,18 @@ export default function AllocationPage() {
       // Only approved requests can be allocated.
       setResourceRequests(
         requestList.filter(
-          (request) => request.status?.toLowerCase() === "approved"
+          (request) =>
+            getStatus(request.status) === "approved"
         )
       );
     } catch (err) {
       console.error("Allocation form data error:", err);
 
       setError(
-        err.response?.data?.detail ||
-          err.response?.data?.message ||
+        getErrorMessage(
+          err,
           "Failed to load allocation form data."
+        )
       );
     } finally {
       setFormDataLoading(false);
@@ -245,7 +299,7 @@ export default function AllocationPage() {
   }, [canManage]);
 
   // -----------------------------------------
-  // Initial loading
+  // Initial Loading
   // -----------------------------------------
 
   useEffect(() => {
@@ -254,31 +308,45 @@ export default function AllocationPage() {
   }, [fetchAllocations, fetchFormData]);
 
   // -----------------------------------------
-  // Filter allocations
+  // Filter Allocations
   // -----------------------------------------
 
   const filteredAllocations = useMemo(() => {
     const searchValue = search.trim().toLowerCase();
 
     return allocations.filter((item) => {
-      const project = projects.find(
-        (entry) => getId(entry) === getId(item.project_id)
-      );
+      // Project lookup
+      const project =
+        typeof item.project_id === "object" &&
+        item.project_id !== null
+          ? item.project_id
+          : findById(projects, item.project_id);
 
-      const team = teams.find(
-        (entry) => getId(entry) === getId(item.team_id)
-      );
+      // Team lookup
+      const team =
+        typeof item.team_id === "object" &&
+        item.team_id !== null
+          ? item.team_id
+          : findById(teams, item.team_id);
 
-      const memberNames = (item.member_ids || [])
-        .map((memberId) => {
-          const member = users.find(
-            (entry) => getId(entry) === getId(memberId)
-          );
+      // Member lookup
+      const memberIds = Array.isArray(item.member_ids)
+        ? item.member_ids
+        : [];
+
+      const memberNames = memberIds
+        .map((memberReference) => {
+          const member =
+            typeof memberReference === "object" &&
+            memberReference !== null
+              ? memberReference
+              : findById(users, memberReference);
 
           return getMemberName(member);
         })
         .join(" ");
 
+      // Searchable values
       const searchableValues = [
         item.allocation_number,
         getProjectName(project),
@@ -289,18 +357,28 @@ export default function AllocationPage() {
       const matchesSearch =
         !searchValue ||
         searchableValues.some((value) =>
-          String(value || "").toLowerCase().includes(searchValue)
+          String(value || "")
+            .toLowerCase()
+            .includes(searchValue)
         );
 
+      // Empty status means all statuses.
       const matchesStatus =
-        status === "all" || item.status?.toLowerCase() === status;
+        !status || getStatus(item.status) === status;
 
       return matchesSearch && matchesStatus;
     });
-  }, [allocations, projects, teams, users, search, status]);
+  }, [
+    allocations,
+    projects,
+    teams,
+    users,
+    search,
+    status,
+  ]);
 
   // -----------------------------------------
-  // Create allocation
+  // Create Allocation
   // -----------------------------------------
 
   const handleCreate = async (formData) => {
@@ -312,6 +390,7 @@ export default function AllocationPage() {
       await createAllocation(formData);
 
       setShowForm(false);
+
       setSuccess("Allocation created successfully.");
 
       await Promise.all([
@@ -321,7 +400,7 @@ export default function AllocationPage() {
     } catch (err) {
       console.error("Create allocation error:", err);
 
-      // Let the form display backend validation errors.
+      // The form modal can display this error.
       throw err;
     } finally {
       setSubmitting(false);
@@ -329,17 +408,23 @@ export default function AllocationPage() {
   };
 
   // -----------------------------------------
-  // Release allocation
+  // Release Allocation
   // -----------------------------------------
 
   const handleRelease = async () => {
-    if (!selectedAllocation) return;
+    if (!selectedAllocation || !canManage || releasing) {
+      return;
+    }
 
-    const allocationId =
-      selectedAllocation.id || selectedAllocation._id;
+    const allocationId = getId(selectedAllocation);
 
     if (!allocationId) {
       setError("Invalid allocation ID.");
+      return;
+    }
+
+    if (getStatus(selectedAllocation.status) !== "active") {
+      setError("Only active allocations can be released.");
       return;
     }
 
@@ -360,9 +445,10 @@ export default function AllocationPage() {
       console.error("Release allocation error:", err);
 
       setError(
-        err.response?.data?.detail ||
-          err.response?.data?.message ||
+        getErrorMessage(
+          err,
           "Failed to release allocation."
+        )
       );
     } finally {
       setReleasing(false);
@@ -370,7 +456,7 @@ export default function AllocationPage() {
   };
 
   // -----------------------------------------
-  // Open allocation details
+  // Open Details
   // -----------------------------------------
 
   const openDetails = (allocation) => {
@@ -379,36 +465,63 @@ export default function AllocationPage() {
   };
 
   // -----------------------------------------
-  // Open release modal
+  // Close Details
+  // -----------------------------------------
+
+  const closeDetails = () => {
+    setShowDetails(false);
+    setSelectedAllocation(null);
+  };
+
+  // -----------------------------------------
+  // Open Release
   // -----------------------------------------
 
   const openRelease = (allocation) => {
+    if (!canManage || getStatus(allocation?.status) !== "active") {
+      return;
+    }
+
+    setError("");
     setSelectedAllocation(allocation);
     setShowRelease(true);
   };
 
   // -----------------------------------------
-  // Reset filters
+  // Close Release
+  // -----------------------------------------
+
+  const closeRelease = () => {
+    if (releasing) return;
+
+    setShowRelease(false);
+    setSelectedAllocation(null);
+  };
+
+  // -----------------------------------------
+  // Reset Filters
   // -----------------------------------------
 
   const resetFilters = () => {
     setSearch("");
-    setStatus("all");
+    setStatus("");
   };
 
   // -----------------------------------------
-  // Notification auto-dismiss
+  // Auto Dismiss Notifications
   // -----------------------------------------
 
   useEffect(() => {
     if (!success && !error) return;
 
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       setSuccess("");
       setError("");
     }, 4000);
 
-    return () => clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [success, error]);
 
   // -----------------------------------------
@@ -416,10 +529,23 @@ export default function AllocationPage() {
   // -----------------------------------------
 
   const handleRefresh = async () => {
+    setError("");
+    setSuccess("");
+
     await Promise.all([
       fetchAllocations(),
       ...(canManage ? [fetchFormData()] : []),
     ]);
+  };
+
+  // -----------------------------------------
+  // Open Create Modal
+  // -----------------------------------------
+
+  const openCreateModal = () => {
+    setError("");
+    setSuccess("");
+    setShowForm(true);
   };
 
   // -----------------------------------------
@@ -428,7 +554,9 @@ export default function AllocationPage() {
 
   return (
     <div className="w-full min-w-0 space-y-6">
-      {/* Page Header */}
+
+      {/* Header */}
+
       <PageHeader
         title="Resource Allocations"
         description="Manage project resource allocations and track assigned team members."
@@ -443,20 +571,19 @@ export default function AllocationPage() {
               <RefreshCw
                 size={16}
                 className={`mr-2 ${
-                  loading || formDataLoading ? "animate-spin" : ""
+                  loading || formDataLoading
+                    ? "animate-spin"
+                    : ""
                 }`}
               />
+
               Refresh
             </Button>
 
             {canManage && (
               <Button
                 variant="primary"
-                onClick={() => {
-                  setError("");
-                  setSuccess("");
-                  setShowForm(true);
-                }}
+                onClick={openCreateModal}
                 disabled={formDataLoading}
               >
                 <Plus size={16} className="mr-2" />
@@ -468,6 +595,7 @@ export default function AllocationPage() {
       />
 
       {/* Success Notification */}
+
       {success && (
         <div
           role="status"
@@ -484,7 +612,8 @@ export default function AllocationPage() {
         </div>
       )}
 
-      {/* General Error Notification */}
+      {/* General Error */}
+
       {error && (
         <div
           role="alert"
@@ -501,19 +630,24 @@ export default function AllocationPage() {
         </div>
       )}
 
-      {/* Allocation Statistics */}
+      {/* Statistics */}
+
       <AllocationStats allocations={allocations} />
 
       {/* Filters */}
-      <AllocationFilters
-        search={search}
-        setSearch={setSearch}
-        status={status}
-        setStatus={setStatus}
-        onReset={resetFilters}
-      />
+
+      <Card>
+        <AllocationFilters
+          search={search}
+          setSearch={setSearch}
+          status={status}
+          setStatus={setStatus}
+          onReset={resetFilters}
+        />
+      </Card>
 
       {/* Allocation Table */}
+
       <AllocationTable
         allocations={filteredAllocations}
         projects={projects}
@@ -527,6 +661,7 @@ export default function AllocationPage() {
       />
 
       {/* Create Allocation Modal */}
+
       {canManage && (
         <AllocationFormModal
           open={showForm}
@@ -545,7 +680,8 @@ export default function AllocationPage() {
         />
       )}
 
-      {/* Allocation Details */}
+      {/* Allocation Details Drawer */}
+
       <AllocationDetails
         open={showDetails}
         allocation={selectedAllocation}
@@ -553,27 +689,22 @@ export default function AllocationPage() {
         projects={projects}
         teams={teams}
         resourceRequests={resourceRequests}
-        onClose={() => {
-          setShowDetails(false);
-          setSelectedAllocation(null);
-        }}
+        skills={skills}
+        onClose={closeDetails}
       />
 
       {/* Release Confirmation Modal */}
+
       {canManage && (
         <AllocationReleaseModal
           open={showRelease}
           allocation={selectedAllocation}
-          onClose={() => {
-            if (releasing) return;
-
-            setShowRelease(false);
-            setSelectedAllocation(null);
-          }}
+          onClose={closeRelease}
           onConfirm={handleRelease}
           loading={releasing}
         />
       )}
+
     </div>
   );
 }

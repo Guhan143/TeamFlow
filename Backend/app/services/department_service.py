@@ -77,6 +77,27 @@ def get_id_variants(value) -> list:
     return variants
 
 
+def get_id_variants_many(values) -> list:
+
+    result = []
+    seen = set()
+
+    for value in values or []:
+
+        for variant in get_id_variants(value):
+
+            key = (
+                type(variant).__name__,
+                str(variant),
+            )
+
+            if key not in seen:
+                seen.add(key)
+                result.append(variant)
+
+    return result
+
+
 def ids_match(first, second) -> bool:
 
     if first is None or second is None:
@@ -86,10 +107,13 @@ def ids_match(first, second) -> bool:
 
 
 def normalize_department_name(name: str) -> str:
+
     return name.strip().casefold()
 
 
-def serialize_department(department: dict) -> dict[str, Any]:
+def serialize_department(
+    department: dict,
+) -> dict[str, Any]:
 
     result = department.copy()
 
@@ -170,9 +194,7 @@ def check_duplicate_department(
                 "$ne": exclude_id,
             }
 
-        existing = departments.find_one(
-            fallback_query
-        )
+        existing = departments.find_one(fallback_query)
 
     if existing:
         raise HTTPException(
@@ -278,12 +300,10 @@ def ensure_no_existing_teams_for_reassignment(
 ):
 
     """
-    Changing a Department Manager or Team Leader while
-    Teams already exist can leave those Teams pointing
-    to outdated assignments.
+    Prevent Manager or Team Leader reassignment while
+    Teams are still associated with this Department.
 
-    Require existing Teams to be reassigned or removed
-    before changing the Department assignment.
+    Existing Teams must be reassigned or removed first.
     """
 
     teams = get_teams_collection()
@@ -372,7 +392,6 @@ def get_department_usage(
 
     # -------------------------------------
     # MEMBER COUNTS
-    # Members belong to a Department through:
     # Member -> Designation -> Department
     # -------------------------------------
 
@@ -408,27 +427,6 @@ def get_department_usage(
         "total_members": total_members,
         "active_members": active_members,
     }
-
-
-def get_id_variants_many(values) -> list:
-
-    result = []
-    seen = set()
-
-    for value in values or []:
-
-        for variant in get_id_variants(value):
-
-            key = (
-                type(variant).__name__,
-                str(variant),
-            )
-
-            if key not in seen:
-                seen.add(key)
-                result.append(variant)
-
-    return result
 
 
 # =========================================
@@ -536,9 +534,7 @@ def list_departments(
             {"description": pattern},
         ]
 
-    total = departments.count_documents(
-        filters
-    )
+    total = departments.count_documents(filters)
 
     documents = list(
         departments.find(filters)
@@ -566,13 +562,9 @@ def get_department(
     department_id: str,
 ) -> dict[str, Any]:
 
-    department = find_department(
-        department_id
-    )
+    department = find_department(department_id)
 
-    result = serialize_department(
-        department
-    )
+    result = serialize_department(department)
 
     result.update(
         get_department_usage(
@@ -593,9 +585,7 @@ def update_department(
     current_user: dict,
 ) -> dict[str, Any]:
 
-    object_id = validate_department_id(
-        department_id
-    )
+    object_id = validate_department_id(department_id)
 
     departments = get_departments_collection()
 
@@ -635,6 +625,12 @@ def update_department(
 
         name = name.strip()
 
+        if len(name) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Department name must contain at least 2 characters",
+            )
+
         check_duplicate_department(
             name,
             exclude_id=object_id,
@@ -652,11 +648,9 @@ def update_department(
 
     if "description" in update_data:
 
-        description = update_data["description"]
-
         update_data["description"] = (
-            description.strip()
-            if description
+            update_data["description"].strip()
+            if update_data["description"]
             else None
         )
 

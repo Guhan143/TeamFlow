@@ -2,6 +2,8 @@
 from datetime import datetime
 from typing import Optional, Literal
 
+from bson import ObjectId
+
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -50,8 +52,8 @@ class ResourceRequestCreate(BaseModel):
 
         value = value.strip()
 
-        if not value:
-            raise ValueError("Project ID cannot be empty")
+        if not ObjectId.is_valid(value):
+            raise ValueError("Invalid project ID")
 
         return value
 
@@ -68,8 +70,8 @@ class ResourceRequestCreate(BaseModel):
 
             skill_id = skill_id.strip()
 
-            if not skill_id:
-                raise ValueError("Skill ID cannot be empty")
+            if not ObjectId.is_valid(skill_id):
+                raise ValueError("Invalid skill ID")
 
             if skill_id in cleaned:
                 raise ValueError("Duplicate skill IDs are not allowed")

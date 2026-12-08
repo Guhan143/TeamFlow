@@ -1,0 +1,60 @@
+
+import { useEffect, useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+
+import MemberSidebar from "./components/layout/MemberSidebar";
+import MemberNavbar from "./components/layout/MemberNavbar";
+
+export default function MemberLayout() {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+
+  const location = useLocation();
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? "hidden" : "";
+
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [mobileOpen]);
+
+  return (
+    <div className="min-h-screen bg-[var(--tf-bg)]">
+      <MemberSidebar
+        mobileOpen={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapse={() => setCollapsed((previous) => !previous)}
+      />
+
+      <div
+        className={`min-h-screen min-w-0 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          collapsed ? "lg:pl-[72px]" : "lg:pl-[264px]"
+        }`}
+      >
+        <MemberNavbar onMenuClick={() => setMobileOpen(true)} />
+
+        <main className="min-h-[calc(100vh-76px)] px-4 py-6 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
+          <div key={location.pathname} className="tf-page tf-page-enter">
+            <Outlet />
+          </div>
+        </main>
+
+        <footer className="tf-anim-fade border-t border-[var(--tf-border)] px-6 py-4 lg:px-8">
+          <div className="mx-auto flex max-w-[1600px] flex-col justify-between gap-2 text-[11px] text-[var(--tf-muted)] sm:flex-row">
+            <p>
+              © {new Date().getFullYear()} TeamFlow. All rights reserved.
+            </p>
+
+            <p>Built for better teamwork and productivity.</p>
+          </div>
+        </footer>
+      </div>
+    </div>
+  );
+}

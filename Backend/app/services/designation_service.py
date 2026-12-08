@@ -24,7 +24,7 @@ def get_collection(collection_name: str):
     if database.db is None:
         raise HTTPException(
             status_code=503,
-            detail="Database connection is unavailable"
+            detail="Database connection is unavailable",
         )
 
     return database.db[collection_name]
@@ -54,38 +54,46 @@ def normalize_designation_name(name: str) -> str:
     return name.strip().casefold()
 
 
-def validate_object_id(value: str, message: str) -> ObjectId:
+def validate_object_id(
+    value: str,
+    message: str,
+) -> ObjectId:
 
     if not ObjectId.is_valid(str(value)):
         raise HTTPException(
             status_code=400,
-            detail=message
+            detail=message,
         )
 
     return ObjectId(str(value))
 
 
 def validate_designation_id(
-    designation_id: str
+    designation_id: str,
 ) -> ObjectId:
 
     return validate_object_id(
         designation_id,
-        "Invalid designation ID"
+        "Invalid designation ID",
     )
 
 
 def validate_department_id(
-    department_id: str
+    department_id: str,
 ) -> ObjectId:
 
     return validate_object_id(
         department_id,
-        "Invalid department ID"
+        "Invalid department ID",
     )
 
 
 def get_id_variants(value) -> list:
+
+    """
+    Support both BSON ObjectId and string references
+    in existing MongoDB documents.
+    """
 
     if value is None:
         return []
@@ -95,7 +103,7 @@ def get_id_variants(value) -> list:
     if ObjectId.is_valid(value):
         return [
             ObjectId(value),
-            value
+            value,
         ]
 
     return [value]
@@ -112,7 +120,7 @@ def get_id_variants_many(values) -> list:
 
             key = (
                 type(variant).__name__,
-                str(variant)
+                str(variant),
             )
 
             if key not in seen:
@@ -135,7 +143,7 @@ def ids_match(first, second) -> bool:
 # --------------------------------------------------
 
 def get_active_department(
-    department_id: str
+    department_id: str,
 ) -> dict:
 
     department_object_id = validate_department_id(
@@ -143,13 +151,13 @@ def get_active_department(
     )
 
     department = get_departments_collection().find_one({
-        "_id": department_object_id
+        "_id": department_object_id,
     })
 
     if not department:
         raise HTTPException(
             status_code=404,
-            detail="Department not found"
+            detail="Department not found",
         )
 
     if department.get("is_active") is not True:
@@ -158,7 +166,7 @@ def get_active_department(
             detail=(
                 "Cannot assign designation to an "
                 "inactive department"
-            )
+            ),
         )
 
     return department
@@ -169,12 +177,18 @@ def get_active_department(
 # --------------------------------------------------
 
 def validate_skill_ids(
-    skill_ids: list[str]
+    skill_ids: Optional[list[str]],
 ) -> list[ObjectId]:
 
     """
     Only existing active skills can be newly assigned.
     """
+
+    if skill_ids is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Skill IDs cannot be null",
+        )
 
     if not skill_ids:
         return []
@@ -186,7 +200,7 @@ def validate_skill_ids(
         if not ObjectId.is_valid(str(skill_id)):
             raise HTTPException(
                 status_code=400,
-                detail=f"Invalid skill ID: {skill_id}"
+                detail=f"Invalid skill ID: {skill_id}",
             )
 
         object_ids.append(
@@ -196,15 +210,15 @@ def validate_skill_ids(
     if len(object_ids) != len(set(object_ids)):
         raise HTTPException(
             status_code=422,
-            detail="Duplicate skills are not allowed"
+            detail="Duplicate skills are not allowed",
         )
 
     skills = list(
         get_skills_collection().find({
             "_id": {
-                "$in": object_ids
+                "$in": object_ids,
             },
-            "is_active": True
+            "is_active": True,
         })
     )
 
@@ -214,7 +228,7 @@ def validate_skill_ids(
             detail=(
                 "One or more selected skills do not "
                 "exist or are inactive"
-            )
+            ),
         )
 
     return object_ids
@@ -225,15 +239,13 @@ def validate_skill_ids(
 # --------------------------------------------------
 
 def get_skill_details(
-    skill_ids: list
+    skill_ids: Optional[list],
 ) -> list[dict]:
 
     """
     Retrieve skill details.
 
-    Supports both ObjectId and string IDs for
-    compatibility with existing records.
-
+    Supports ObjectId and string references.
     Preserves the selected skill order.
     """
 
@@ -266,8 +278,8 @@ def get_skill_details(
 
     skills = get_skills_collection().find({
         "_id": {
-            "$in": object_ids
-        }
+            "$in": object_ids,
+        },
     })
 
     skill_map = {
@@ -286,9 +298,7 @@ def get_skill_details(
         key = str(skill_id)
 
         if key in skill_map:
-            result.append(
-                skill_map[key]
-            )
+            result.append(skill_map[key])
 
     return result
 
@@ -298,20 +308,18 @@ def get_skill_details(
 # --------------------------------------------------
 
 def get_assigned_user_count(
-    designation_id: ObjectId
+    designation_id: ObjectId,
 ) -> int:
 
     """
-    Existing user records may store designation_id
-    as either BSON ObjectId or string.
+    Existing users may store designation_id as either
+    BSON ObjectId or string.
     """
 
-    users = get_users_collection()
-
-    return users.count_documents({
+    return get_users_collection().count_documents({
         "designation_id": {
-            "$in": get_id_variants(designation_id)
-        }
+            "$in": get_id_variants(designation_id),
+        },
     })
 
 
@@ -342,7 +350,7 @@ def serialize_designation(
 
     stored_skill_ids = result.get(
         "skill_ids",
-        []
+        [],
     )
 
     result["skill_ids"] = [
@@ -356,16 +364,21 @@ def serialize_designation(
         else get_skill_details(stored_skill_ids)
     )
 
+    # Do not expose the internal normalized name.
     result.pop("name_key", None)
 
     return result
 
 
+# --------------------------------------------------
+# DEPARTMENT NAME
+# --------------------------------------------------
+
 def get_department_name(
-    department_id
+    department_id,
 ) -> Optional[str]:
 
-    if not department_id:
+    if department_id is None:
         return None
 
     if not ObjectId.is_valid(str(department_id)):
@@ -373,11 +386,11 @@ def get_department_name(
 
     department = get_departments_collection().find_one(
         {
-            "_id": {
-                "$in": get_id_variants(department_id)
-            }
+            "_id": ObjectId(str(department_id)),
         },
-        {"name": 1}
+        {
+            "name": 1,
+        },
     )
 
     return (
@@ -394,24 +407,46 @@ def get_department_name(
 def check_duplicate_designation(
     name: str,
     department_id: ObjectId,
-    exclude_id: Optional[ObjectId] = None
+    exclude_id: Optional[ObjectId] = None,
 ):
 
     designations = get_designations_collection()
 
     filters = {
         "department_id": {
-            "$in": get_id_variants(department_id)
+            "$in": get_id_variants(department_id),
         },
-        "name_key": normalize_designation_name(name)
+        "name_key": normalize_designation_name(name),
     }
 
     if exclude_id is not None:
         filters["_id"] = {
-            "$ne": exclude_id
+            "$ne": exclude_id,
         }
 
     existing = designations.find_one(filters)
+
+    # Fallback for older records that do not have name_key.
+    if not existing:
+
+        legacy_filters = {
+            "department_id": {
+                "$in": get_id_variants(department_id),
+            },
+            "name": {
+                "$regex": f"^{re.escape(name.strip())}$",
+                "$options": "i",
+            },
+        }
+
+        if exclude_id is not None:
+            legacy_filters["_id"] = {
+                "$ne": exclude_id,
+            }
+
+        existing = designations.find_one(
+            legacy_filters
+        )
 
     if existing:
         raise HTTPException(
@@ -419,7 +454,7 @@ def check_duplicate_designation(
             detail=(
                 "A designation with this name already "
                 "exists in this department"
-            )
+            ),
         )
 
 
@@ -428,7 +463,7 @@ def check_duplicate_designation(
 # --------------------------------------------------
 
 def create_designation(
-    designation_data: DesignationCreate
+    designation_data: DesignationCreate,
 ) -> dict[str, Any]:
 
     designations = get_designations_collection()
@@ -443,7 +478,7 @@ def create_designation(
 
     check_duplicate_designation(
         name,
-        department_id
+        department_id,
     )
 
     skill_ids = validate_skill_ids(
@@ -480,12 +515,12 @@ def create_designation(
             detail=(
                 "A designation with this name already "
                 "exists in this department"
-            )
+            ),
         )
 
     return serialize_designation(
         designation_document,
-        department.get("name")
+        department.get("name"),
     )
 
 
@@ -498,7 +533,7 @@ def list_designations(
     is_active: Optional[bool] = None,
     search: Optional[str] = None,
     skip: int = 0,
-    limit: int = 20
+    limit: int = 20,
 ) -> dict[str, Any]:
 
     designations = get_designations_collection()
@@ -507,10 +542,14 @@ def list_designations(
 
     if department_id:
 
+        department_object_id = validate_department_id(
+            department_id
+        )
+
         filters["department_id"] = {
             "$in": get_id_variants(
-                validate_department_id(department_id)
-            )
+                department_object_id
+            ),
         }
 
     if is_active is not None:
@@ -524,7 +563,7 @@ def list_designations(
 
         filters["name"] = {
             "$regex": search_text,
-            "$options": "i"
+            "$options": "i",
         }
 
     total = designations.count_documents(
@@ -538,15 +577,27 @@ def list_designations(
         .limit(limit)
     )
 
-    # -------------------------------------
+    # ----------------------------------------------
     # FETCH DEPARTMENT NAMES
-    # -------------------------------------
+    # ----------------------------------------------
 
-    department_ids = get_id_variants_many([
-        item.get("department_id")
-        for item in designation_documents
-        if item.get("department_id") is not None
-    ])
+    department_ids = []
+
+    for item in designation_documents:
+
+        department_id_value = item.get(
+            "department_id"
+        )
+
+        if (
+            department_id_value is not None
+            and ObjectId.is_valid(str(department_id_value))
+        ):
+            department_ids.append(
+                ObjectId(str(department_id_value))
+            )
+
+    department_ids = list(set(department_ids))
 
     department_map = {}
 
@@ -555,14 +606,12 @@ def list_designations(
         departments = get_departments_collection().find(
             {
                 "_id": {
-                    "$in": [
-                        item
-                        for item in department_ids
-                        if isinstance(item, ObjectId)
-                    ]
-                }
+                    "$in": department_ids,
+                },
             },
-            {"name": 1}
+            {
+                "name": 1,
+            },
         )
 
         department_map = {
@@ -570,36 +619,9 @@ def list_designations(
             for item in departments
         }
 
-        # Compatibility lookup for legacy string references.
-        legacy_department_ids = [
-            item
-            for item in department_ids
-            if isinstance(item, str)
-        ]
-
-        if legacy_department_ids:
-
-            legacy_departments = get_departments_collection().find(
-                {
-                    "_id": {
-                        "$in": [
-                            ObjectId(item)
-                            for item in legacy_department_ids
-                            if ObjectId.is_valid(item)
-                        ]
-                    }
-                },
-                {"name": 1}
-            )
-
-            for item in legacy_departments:
-                department_map[str(item["_id"])] = (
-                    item.get("name")
-                )
-
-    # -------------------------------------
-    # FETCH SKILL DETAILS
-    # -------------------------------------
+    # ----------------------------------------------
+    # FETCH SKILL DETAILS IN ONE QUERY
+    # ----------------------------------------------
 
     all_skill_ids = []
 
@@ -617,9 +639,9 @@ def list_designations(
         for skill in all_skill_details
     }
 
-    # -------------------------------------
+    # ----------------------------------------------
     # SERIALIZE RESULTS
-    # -------------------------------------
+    # ----------------------------------------------
 
     serialized_items = []
 
@@ -654,7 +676,7 @@ def list_designations(
 # --------------------------------------------------
 
 def get_designation(
-    designation_id: str
+    designation_id: str,
 ) -> dict[str, Any]:
 
     object_id = validate_designation_id(
@@ -662,13 +684,13 @@ def get_designation(
     )
 
     designation = get_designations_collection().find_one({
-        "_id": object_id
+        "_id": object_id,
     })
 
     if not designation:
         raise HTTPException(
             status_code=404,
-            detail="Designation not found"
+            detail="Designation not found",
         )
 
     department_name = get_department_name(
@@ -677,7 +699,7 @@ def get_designation(
 
     return serialize_designation(
         designation,
-        department_name
+        department_name,
     )
 
 
@@ -687,7 +709,7 @@ def get_designation(
 
 def update_designation(
     designation_id: str,
-    designation_data: DesignationUpdate
+    designation_data: DesignationUpdate,
 ) -> dict[str, Any]:
 
     object_id = validate_designation_id(
@@ -697,13 +719,13 @@ def update_designation(
     designations = get_designations_collection()
 
     existing = designations.find_one({
-        "_id": object_id
+        "_id": object_id,
     })
 
     if not existing:
         raise HTTPException(
             status_code=404,
-            detail="Designation not found"
+            detail="Designation not found",
         )
 
     update_data = designation_data.model_dump(
@@ -713,46 +735,40 @@ def update_designation(
     if not update_data:
         raise HTTPException(
             status_code=400,
-            detail="No update information provided"
+            detail="No update information provided",
         )
 
-    # -------------------------------------
+    # ----------------------------------------------
     # VALIDATE SKILLS
-    # -------------------------------------
+    # ----------------------------------------------
 
     if "skill_ids" in update_data:
-
-        if update_data["skill_ids"] is None:
-            raise HTTPException(
-                status_code=422,
-                detail="Skill IDs cannot be null"
-            )
 
         update_data["skill_ids"] = validate_skill_ids(
             update_data["skill_ids"]
         )
 
-    # -------------------------------------
+    # ----------------------------------------------
     # RESOLVE CURRENT DEPARTMENT
-    # -------------------------------------
+    # ----------------------------------------------
 
-    current_department_id = existing.get(
+    current_department_value = existing.get(
         "department_id"
     )
 
     if not ObjectId.is_valid(
-        str(current_department_id)
+        str(current_department_value)
     ):
         raise HTTPException(
             status_code=400,
             detail=(
                 "Existing designation has an "
                 "invalid department ID"
-            )
+            ),
         )
 
     current_department_id = ObjectId(
-        str(current_department_id)
+        str(current_department_value)
     )
 
     final_department_id = current_department_id
@@ -764,7 +780,7 @@ def update_designation(
         if update_data["department_id"] is None:
             raise HTTPException(
                 status_code=422,
-                detail="Department ID cannot be null"
+                detail="Department ID cannot be null",
             )
 
         requested_department_id = validate_department_id(
@@ -773,7 +789,7 @@ def update_designation(
 
         department_changed = not ids_match(
             current_department_id,
-            requested_department_id
+            requested_department_id,
         )
 
         if department_changed:
@@ -796,23 +812,29 @@ def update_designation(
                         f"{assigned_count} user(s) are assigned "
                         "to this designation. Reassign those "
                         "users first."
-                    )
+                    ),
                 )
 
             update_data["department_id"] = (
                 final_department_id
             )
 
-    # -------------------------------------
+    # Validate the final Department even when it wasn't
+    # included in the update request.
+    final_department = get_active_department(
+        str(final_department_id)
+    )
+
+    # ----------------------------------------------
     # VALIDATE NAME
-    # -------------------------------------
+    # ----------------------------------------------
 
     if "name" in update_data:
 
         if update_data["name"] is None:
             raise HTTPException(
                 status_code=422,
-                detail="Designation name cannot be null"
+                detail="Designation name cannot be null",
             )
 
         name = update_data["name"].strip()
@@ -823,13 +845,13 @@ def update_designation(
                 detail=(
                     "Designation name must contain "
                     "at least 2 characters"
-                )
+                ),
             )
 
         check_duplicate_designation(
             name,
             final_department_id,
-            exclude_id=object_id
+            exclude_id=object_id,
         )
 
         update_data["name"] = name
@@ -838,9 +860,9 @@ def update_designation(
             normalize_designation_name(name)
         )
 
-    # -------------------------------------
+    # ----------------------------------------------
     # VALIDATE DESCRIPTION
-    # -------------------------------------
+    # ----------------------------------------------
 
     if "description" in update_data:
 
@@ -852,9 +874,9 @@ def update_designation(
             else None
         )
 
-    # -------------------------------------
+    # ----------------------------------------------
     # VALIDATE STATUS
-    # -------------------------------------
+    # ----------------------------------------------
 
     if (
         "is_active" in update_data
@@ -862,47 +884,24 @@ def update_designation(
     ):
         raise HTTPException(
             status_code=422,
-            detail="Designation status cannot be null"
+            detail="Designation status cannot be null",
         )
 
     final_is_active = update_data.get(
         "is_active",
-        existing.get("is_active", True)
+        existing.get("is_active", True),
     )
 
-    # -------------------------------------
-    # ACTIVATION RULE
-    # -------------------------------------
+    # ----------------------------------------------
+    # PREVENT DEACTIVATION WITH ASSIGNED USERS
+    # ----------------------------------------------
 
-    if final_is_active is True:
-
-        department = get_departments_collection().find_one({
-            "_id": final_department_id
-        })
-
-        if not department:
-            raise HTTPException(
-                status_code=404,
-                detail="Department not found"
-            )
-
-        if department.get("is_active") is not True:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "Cannot activate this designation "
-                    "because its department is inactive"
-                )
-            )
-
-    # -------------------------------------
-    # DEACTIVATION RULE
-    # -------------------------------------
-
-    if (
+    is_becoming_inactive = (
         update_data.get("is_active") is False
         and existing.get("is_active", True) is not False
-    ):
+    )
+
+    if is_becoming_inactive:
 
         assigned_count = get_assigned_user_count(
             object_id
@@ -914,12 +913,27 @@ def update_designation(
                 detail=(
                     "Cannot deactivate this designation. "
                     f"{assigned_count} user(s) are assigned to it."
-                )
+                ),
             )
 
-    # -------------------------------------
+    # ----------------------------------------------
+    # FINAL ACTIVATION VALIDATION
+    # ----------------------------------------------
+
+    if final_is_active is True:
+
+        if final_department.get("is_active") is not True:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Cannot activate this designation "
+                    "because its department is inactive"
+                ),
+            )
+
+    # ----------------------------------------------
     # SAVE UPDATE
-    # -------------------------------------
+    # ----------------------------------------------
 
     update_data["updated_at"] = datetime.now(
         timezone.utc
@@ -928,8 +942,12 @@ def update_designation(
     try:
 
         designations.update_one(
-            {"_id": object_id},
-            {"$set": update_data}
+            {
+                "_id": object_id,
+            },
+            {
+                "$set": update_data,
+            },
         )
 
     except DuplicateKeyError:
@@ -939,17 +957,17 @@ def update_designation(
             detail=(
                 "A designation with this name already "
                 "exists in this department"
-            )
+            ),
         )
 
     updated_designation = designations.find_one({
-        "_id": object_id
+        "_id": object_id,
     })
 
     if not updated_designation:
         raise HTTPException(
             status_code=404,
-            detail="Designation not found"
+            detail="Designation not found",
         )
 
     updated_department_name = get_department_name(
@@ -958,5 +976,5 @@ def update_designation(
 
     return serialize_designation(
         updated_designation,
-        updated_department_name
+        updated_department_name,
     )

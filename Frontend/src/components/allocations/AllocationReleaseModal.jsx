@@ -16,17 +16,34 @@ export default function AllocationReleaseModal({
   const allocationReference =
     allocation.allocation_number || "Reference pending";
 
+  const handleClose = () => {
+    if (!loading) {
+      onClose?.();
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          handleClose();
+        }
+      }}
+    >
       <Card
         padding="lg"
         className="w-full max-w-md"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="allocation-release-title"
       >
         <div className="flex items-start justify-between">
           <div
             className="flex h-12 w-12 items-center justify-center rounded-xl"
             style={{
-              backgroundColor: "color-mix(in srgb, var(--tf-primary) 12%, transparent)",
+              backgroundColor:
+                "color-mix(in srgb, var(--tf-primary) 12%, transparent)",
               color: "var(--tf-primary)",
             }}
           >
@@ -36,7 +53,7 @@ export default function AllocationReleaseModal({
           <Button
             variant="ghost"
             size="sm"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={loading}
             aria-label="Close release modal"
           >
@@ -44,7 +61,10 @@ export default function AllocationReleaseModal({
           </Button>
         </div>
 
-        <h2 className="mt-5 text-xl font-bold text-[var(--tf-text)]">
+        <h2
+          id="allocation-release-title"
+          className="mt-5 text-xl font-bold text-[var(--tf-text)]"
+        >
           Release Allocation?
         </h2>
 
@@ -68,7 +88,7 @@ export default function AllocationReleaseModal({
             </p>
           </div>
 
-          <p className="mt-2 text-lg font-bold text-[var(--tf-text)]">
+          <p className="mt-2 break-words text-lg font-bold text-[var(--tf-text)]">
             {allocationReference}
           </p>
         </div>
@@ -76,7 +96,8 @@ export default function AllocationReleaseModal({
         <div
           className="mt-4 flex items-start gap-2 rounded-lg p-3 text-xs leading-5"
           style={{
-            backgroundColor: "color-mix(in srgb, var(--tf-danger) 8%, transparent)",
+            backgroundColor:
+              "color-mix(in srgb, var(--tf-danger) 8%, transparent)",
             color: "var(--tf-danger)",
           }}
         >
@@ -90,7 +111,7 @@ export default function AllocationReleaseModal({
         <div className="mt-6 flex justify-end gap-3">
           <Button
             variant="outline"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={loading}
           >
             Cancel

@@ -1,4 +1,5 @@
 
+import { useEffect } from "react";
 import {
   X,
   Boxes,
@@ -7,6 +8,7 @@ import {
   CalendarDays,
   FileText,
   Mail,
+  CheckCircle2,
 } from "lucide-react";
 
 // -----------------------------------------
@@ -22,6 +24,9 @@ const getId = (value) => {
 
   return String(value);
 };
+
+const getStatus = (value) =>
+  String(value || "").trim().toLowerCase();
 
 const formatDate = (value) => {
   if (!value) return "—";
@@ -39,9 +44,11 @@ const formatDate = (value) => {
 const findById = (items = [], id) => {
   const targetId = getId(id);
 
-  if (!targetId) return null;
+  if (!targetId || !Array.isArray(items)) return null;
 
-  return items.find((item) => getId(item) === targetId) || null;
+  return (
+    items.find((item) => getId(item) === targetId) || null
+  );
 };
 
 const getMemberName = (member) =>
@@ -62,6 +69,59 @@ const getInitials = (name) => {
     .join("");
 };
 
+const getSkillName = (skill, skills = []) => {
+  if (typeof skill === "object" && skill !== null) {
+    return (
+      skill.name ||
+      skill.skill_name ||
+      "Unknown Skill"
+    );
+  }
+
+  const foundSkill = findById(skills, skill);
+
+  return (
+    foundSkill?.name ||
+    foundSkill?.skill_name ||
+    null
+  );
+};
+
+// -----------------------------------------
+// Status Configuration
+// -----------------------------------------
+
+const getStatusConfig = (status) => {
+  const styles = {
+    active: {
+      label: "Active",
+      backgroundColor:
+        "color-mix(in srgb, var(--tf-success) 10%, transparent)",
+      color: "var(--tf-success)",
+      icon: CheckCircle2,
+    },
+
+    released: {
+      label: "Released",
+      backgroundColor: "var(--tf-surface-secondary)",
+      color: "var(--tf-muted)",
+      icon: Boxes,
+    },
+  };
+
+  return (
+    styles[status] || {
+      label: status
+        ? status.replace(/_/g, " ")
+        : "Unknown",
+      backgroundColor:
+        "color-mix(in srgb, var(--tf-warning) 10%, transparent)",
+      color: "var(--tf-warning)",
+      icon: Boxes,
+    }
+  );
+};
+
 // -----------------------------------------
 // Component
 // -----------------------------------------
@@ -72,20 +132,57 @@ export default function AllocationDetails({
   projects = [],
   teams = [],
   resourceRequests = [],
+  skills = [],
   open,
   onClose,
 }) {
+  // -----------------------------------------
+  // Escape Key Support
+  // -----------------------------------------
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        onClose?.();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open || !allocation) return null;
 
-  const members = allocation.member_ids || [];
-  const status = allocation.status?.toLowerCase();
+  // -----------------------------------------
+  // Normalize Data
+  // -----------------------------------------
+
+  const members = Array.isArray(allocation.member_ids)
+    ? allocation.member_ids
+    : [];
+
+  const status = getStatus(allocation.status);
+  const statusConfig = getStatusConfig(status);
+  const StatusIcon = statusConfig.icon;
 
   // -----------------------------------------
   // Related Records
   // -----------------------------------------
 
-  const project = findById(projects, allocation.project_id);
-  const team = findById(teams, allocation.team_id);
+  const project = findById(
+    projects,
+    allocation.project_id
+  );
+
+  const team = findById(
+    teams,
+    allocation.team_id
+  );
 
   const resourceRequest = findById(
     resourceRequests,
@@ -108,20 +205,32 @@ export default function AllocationDetails({
   // -----------------------------------------
 
   const requestedMembers = resourceRequest?.requested_members;
-  const requestedSkills = resourceRequest?.skill_ids?.length || 0;
+
+  const requestedSkillIds = Array.isArray(
+    resourceRequest?.skill_ids
+  )
+    ? resourceRequest.skill_ids
+    : [];
+
+  const requestedSkillNames = requestedSkillIds
+    .map((skill) => getSkillName(skill, skills))
+    .filter(Boolean);
 
   const resourceRequestDescription = resourceRequest
     ? [
-        requestedMembers
+        requestedMembers != null
           ? `${requestedMembers} members requested`
           : null,
-        `${requestedSkills} skills required`,
+        `${requestedSkillIds.length} skills required`,
       ]
         .filter(Boolean)
         .join(" • ")
     : "Resource request information unavailable";
 
-  const resourceRequestReason = resourceRequest?.reason || null;
+  const resourceRequestReason =
+    resourceRequest?.reason ||
+    resourceRequest?.description ||
+    null;
 
   // -----------------------------------------
   // Allocated Members
@@ -134,6 +243,7 @@ export default function AllocationDetails({
 
     return (
       findById(users, member) || {
+        id: getId(member),
         full_name: "Member information unavailable",
         email: null,
       }
@@ -147,7 +257,9 @@ export default function AllocationDetails({
   const details = [
     {
       label: "Allocation Reference",
-      value: allocation.allocation_number || "Reference pending",
+      value:
+        allocation.allocation_number ||
+        "Reference pending",
       icon: Boxes,
     },
     {
@@ -204,19 +316,6 @@ export default function AllocationDetails({
     color: "var(--tf-primary)",
   };
 
-  const statusStyle =
-    status === "active"
-      ? {
-          backgroundColor:
-            "color-mix(in srgb, var(--tf-success) 10%, transparent)",
-          color: "var(--tf-success)",
-        }
-      : {
-          backgroundColor:
-            "color-mix(in srgb, var(--tf-danger) 9%, transparent)",
-          color: "var(--tf-danger)",
-        };
-
   // -----------------------------------------
   // UI
   // -----------------------------------------
@@ -236,28 +335,35 @@ export default function AllocationDetails({
       {/* Drawer */}
 
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="allocation-details-title"
         className="relative z-10 flex h-full w-full max-w-xl flex-col overflow-y-auto shadow-2xl"
         style={surfaceStyle}
       >
+
         {/* Header */}
 
         <div
-          className="sticky top-0 z-20 flex items-center justify-between border-b px-6 py-5"
+          className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b px-4 py-5 sm:px-6"
           style={{
             ...surfaceStyle,
             ...borderStyle,
           }}
         >
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
               <div
-                className="flex h-9 w-9 items-center justify-center rounded-lg"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
                 style={primarySoftStyle}
               >
                 <Boxes size={19} />
               </div>
 
-              <h2 className="text-lg font-bold">
+              <h2
+                id="allocation-details-title"
+                className="text-lg font-bold"
+              >
                 Allocation Details
               </h2>
             </div>
@@ -271,14 +377,14 @@ export default function AllocationDetails({
             type="button"
             onClick={onClose}
             aria-label="Close allocation details"
-            className="rounded-lg p-2 transition hover:opacity-70"
+            className="shrink-0 rounded-lg p-2 transition hover:opacity-70"
             style={mutedStyle}
           >
             <X size={20} />
           </button>
         </div>
 
-        <div className="space-y-6 p-6">
+        <div className="space-y-6 p-4 sm:p-6">
 
           {/* Status */}
 
@@ -286,22 +392,27 @@ export default function AllocationDetails({
             className="rounded-xl border p-5"
             style={borderStyle}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs" style={mutedStyle}>
                   Allocation Status
                 </p>
 
                 <span
-                  className="mt-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize"
-                  style={statusStyle}
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold capitalize"
+                  style={{
+                    backgroundColor:
+                      statusConfig.backgroundColor,
+                    color: statusConfig.color,
+                  }}
                 >
-                  {allocation.status || "Unknown"}
+                  <StatusIcon size={13} />
+                  {statusConfig.label}
                 </span>
               </div>
 
               <div
-                className="flex h-12 w-12 items-center justify-center rounded-xl"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
                 style={primarySoftStyle}
               >
                 <Boxes size={25} />
@@ -340,7 +451,7 @@ export default function AllocationDetails({
                       </span>
                     </div>
 
-                    <p className=" break-words text-sm font-normal">
+                    <p className="break-words text-sm font-medium">
                       {detail.value}
                     </p>
                   </div>
@@ -348,6 +459,28 @@ export default function AllocationDetails({
               })}
             </div>
           </section>
+
+          {/* Required Skills */}
+
+          {requestedSkillNames.length > 0 && (
+            <section>
+              <h3 className="mb-3 text-sm font-semibold">
+                Required Skills
+              </h3>
+
+              <div className="flex flex-wrap gap-2">
+                {requestedSkillNames.map((skill, index) => (
+                  <span
+                    key={`${skill}-${index}`}
+                    className="rounded-full px-3 py-1.5 text-xs font-medium"
+                    style={primarySoftStyle}
+                  >
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Resource Request Reason */}
 
@@ -390,9 +523,11 @@ export default function AllocationDetails({
                 allocatedMembers.map((member, index) => {
                   const memberName = getMemberName(member);
 
+                  const memberId = getId(member);
+
                   return (
                     <div
-                      key={getId(member) || index}
+                      key={memberId || `member-${index}`}
                       className="flex items-center gap-3 rounded-xl border p-4 transition hover:opacity-90"
                       style={borderStyle}
                     >
@@ -443,7 +578,7 @@ export default function AllocationDetails({
                     ...mutedStyle,
                   }}
                 >
-                  No member information available.
+                  No allocated members available.
                 </p>
               )}
             </div>
@@ -468,6 +603,7 @@ export default function AllocationDetails({
               </p>
             </section>
           )}
+
         </div>
       </div>
     </div>
