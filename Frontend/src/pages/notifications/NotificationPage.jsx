@@ -11,14 +11,13 @@ import {
   X,
 } from "lucide-react";
 
-import Button from "../../../components/ui/Button";
-import Card from "../../../components/ui/Card";
-import PageHeader from "../../../components/common/PageHeader";
 
-import NotificationList from "../../../components/notifications/NotificationList";
-import NotificationPagination from "../../../components/notifications/NotificationPagination";
+import Button from "../../components/ui/Button";
+import Card from "../../components/ui/Card";
+import PageHeader from "../../components/common/PageHeader";
 
-import notificationService from "../../../services/notificationService";
+import NotificationList from "../../components/notifications/NotificationList";
+import NotificationPagination from "../../components/notifications/NotificationPagination";
 
 const PAGE_SIZE = 20;
 
