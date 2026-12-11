@@ -51,6 +51,14 @@ function getErrorMessage(error) {
   );
 }
 
+function getTaskFromResponse(response) {
+  if (!response || typeof response !== "object") {
+    return null;
+  }
+
+  return response.task ?? response.data ?? response;
+}
+
 function TabButton({ active, icon: Icon, children, onClick }) {
   return (
     <button
@@ -89,9 +97,18 @@ export default function SubmissionWorkspace({
   const [page, setPage] = useState(1);
 
   const [selectedTask, setSelectedTask] = useState(null);
+
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+
   const [reviewLoading, setReviewLoading] = useState(false);
+
+  // Determines where to return after closing the review modal.
+  const [returnToDetails, setReturnToDetails] = useState(false);
+
+  // ------------------------------------------
+  // LOAD SUBMISSIONS
+  // ------------------------------------------
 
   const loadSubmissions = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -103,8 +120,14 @@ export default function SubmissionWorkspace({
     setError("");
 
     try {
-      const result = await submissionService.getSubmissionRecords();
-      setRecords(Array.isArray(result?.items) ? result.items : []);
+      const result =
+        await submissionService.getSubmissionRecords();
+
+      setRecords(
+        Array.isArray(result?.items)
+          ? result.items
+          : [],
+      );
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -116,6 +139,79 @@ export default function SubmissionWorkspace({
   useEffect(() => {
     loadSubmissions();
   }, [loadSubmissions]);
+
+  // ------------------------------------------
+  // REFRESH ONE REVIEWED TASK
+  // ------------------------------------------
+
+  const refreshReviewedTask = useCallback(
+    async (taskId, actionResponse, previousTask, decision) => {
+      const responseTask =
+        getTaskFromResponse(actionResponse);
+
+      let latestTask = null;
+      let detailError = null;
+
+      try {
+        const detailResponse =
+          await submissionService.getTaskById(taskId);
+
+        latestTask = getTaskFromResponse(detailResponse);
+      } catch (requestError) {
+        detailError = requestError;
+
+        console.error(
+          "Unable to refresh reviewed task:",
+          requestError,
+        );
+      }
+
+      const fallbackStatus =
+        decision === "approved"
+          ? "completed"
+          : "changes_requested";
+
+      const updatedTask = {
+        ...(previousTask ?? {}),
+        ...(responseTask ?? {}),
+        ...(latestTask ?? {}),
+        status:
+          latestTask?.status ??
+          responseTask?.status ??
+          fallbackStatus,
+      };
+
+      // Update table records and KPI cards.
+      setRecords((currentRecords) => {
+        const exists = currentRecords.some(
+          (task) => getTaskId(task) === taskId,
+        );
+
+        if (!exists) {
+          return [updatedTask, ...currentRecords];
+        }
+
+        return currentRecords.map((task) =>
+          getTaskId(task) === taskId
+            ? { ...task, ...updatedTask }
+            : task,
+        );
+      });
+
+      // Update details modal.
+      setSelectedTask(updatedTask);
+
+      return {
+        updatedTask,
+        detailError,
+      };
+    },
+    [],
+  );
+
+  // ------------------------------------------
+  // DERIVED RECORDS
+  // ------------------------------------------
 
   const incomingRecords = useMemo(
     () =>
@@ -133,19 +229,25 @@ export default function SubmissionWorkspace({
   const visibleRecords = useMemo(() => {
     if (adminMode) {
       if (activeTab === "pending") {
-        return records.filter((task) => task.status === "review");
+        return records.filter(
+          (task) => task.status === "review",
+        );
       }
 
       if (activeTab === "history") {
         return records.filter((task) =>
-          ["completed", "changes_requested"].includes(task.status),
+          ["completed", "changes_requested"].includes(
+            task.status,
+          ),
         );
       }
 
       return records;
     }
 
-    return activeTab === "mine" ? ownRecords : incomingRecords;
+    return activeTab === "mine"
+      ? ownRecords
+      : incomingRecords;
   }, [
     records,
     activeTab,
@@ -155,12 +257,22 @@ export default function SubmissionWorkspace({
   ]);
 
   const projectOptions = useMemo(
-    () => getUniqueFilterOptions(records, "project_id", "project_name"),
+    () =>
+      getUniqueFilterOptions(
+        records,
+        "project_id",
+        "project_name",
+      ),
     [records],
   );
 
   const teamOptions = useMemo(
-    () => getUniqueFilterOptions(records, "team_id", "team_name"),
+    () =>
+      getUniqueFilterOptions(
+        records,
+        "team_id",
+        "team_name",
+      ),
     [records],
   );
 
@@ -176,12 +288,26 @@ export default function SubmissionWorkspace({
 
   const paginatedRecords = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
-    return filteredRecords.slice(start, start + PAGE_SIZE);
+
+    return filteredRecords.slice(
+      start,
+      start + PAGE_SIZE,
+    );
   }, [filteredRecords, page]);
 
   useEffect(() => {
     setPage(1);
   }, [activeTab, filters]);
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
+
+  // ------------------------------------------
+  // FILTER HANDLERS
+  // ------------------------------------------
 
   const handleFilterChange = useCallback((key, value) => {
     setFilters((current) => ({
@@ -193,44 +319,109 @@ export default function SubmissionWorkspace({
   const handleResetFilters = useCallback(() => {
     setFilters({
       ...EMPTY_FILTERS,
-      dateRange: { from: "", to: "" },
+      dateRange: {
+        from: "",
+        to: "",
+      },
     });
   }, []);
 
-  const openDetails = (task) => {
-    setSelectedTask(task);
-    setDetailsOpen(true);
-  };
+  // ------------------------------------------
+  // MODAL NAVIGATION
+  // ------------------------------------------
 
-  const openReview = (task) => {
+  // Open details directly from table.
+  const openDetails = useCallback((task) => {
     setSelectedTask(task);
-    setDetailsOpen(false);
-    setReviewOpen(true);
-  };
-
-  const closeReview = () => {
-    if (reviewLoading) return;
     setReviewOpen(false);
+    setDetailsOpen(true);
+    setReturnToDetails(false);
+  }, []);
+
+  // Open review directly from table or details modal.
+  const openReview = useCallback(
+    (task) => {
+      const cameFromDetails = detailsOpen;
+
+      setSelectedTask(task);
+      setReturnToDetails(cameFromDetails);
+
+      setDetailsOpen(false);
+      setReviewOpen(true);
+    },
+    [detailsOpen],
+  );
+
+  // Close details modal.
+  const closeDetails = useCallback(() => {
+    setDetailsOpen(false);
     setSelectedTask(null);
-  };
+    setReturnToDetails(false);
+  }, []);
+
+  // Close review modal.
+  const closeReview = useCallback(() => {
+    if (reviewLoading) return;
+
+    setReviewOpen(false);
+
+    if (returnToDetails) {
+      setDetailsOpen(true);
+    } else {
+      setSelectedTask(null);
+      setDetailsOpen(false);
+    }
+
+    setReturnToDetails(false);
+  }, [reviewLoading, returnToDetails]);
+
+  // ------------------------------------------
+  // APPROVE / REQUEST CHANGES / ADMIN OVERRIDE
+  // ------------------------------------------
 
   const handleReviewSubmit = async (payload) => {
     const taskId = getTaskId(selectedTask);
 
-    if (!taskId) return;
+    if (!taskId || reviewLoading) return;
 
     setReviewLoading(true);
+    setError("");
 
     try {
+      let actionResponse;
+
       if (adminMode) {
-        await submissionService.adminReviewTask(taskId, payload);
+        actionResponse =
+          await submissionService.adminReviewTask(
+            taskId,
+            payload,
+          );
       } else {
-        await submissionService.reviewTask(taskId, payload);
+        actionResponse =
+          await submissionService.reviewTask(
+            taskId,
+            payload,
+          );
       }
 
+      // Update records and retrieve latest task details.
+      const { detailError } = await refreshReviewedTask(
+        taskId,
+        actionResponse,
+        selectedTask,
+        payload.decision,
+      );
+
+      // Always show the updated details modal after success.
       setReviewOpen(false);
-      setSelectedTask(null);
-      await loadSubmissions(true);
+      setDetailsOpen(true);
+      setReturnToDetails(false);
+
+      if (detailError) {
+        setError(
+          "Review saved successfully. However, the latest task details could not be reloaded. The review response was used to update the status.",
+        );
+      }
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -238,14 +429,27 @@ export default function SubmissionWorkspace({
     }
   };
 
-  const headingIcon = adminMode ? ShieldCheck : ClipboardCheck;
+  // ------------------------------------------
+  // PAGE
+  // ------------------------------------------
+
+  const headingIcon = adminMode
+    ? ShieldCheck
+    : ClipboardCheck;
 
   if (loading) {
-    return <LoadingState message="Loading submissions..." fullPage />;
+    return (
+      <LoadingState
+        message="Loading submissions..."
+        fullPage
+      />
+    );
   }
 
   return (
     <div className="space-y-6 pb-8">
+
+      {/* HEADER */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex items-start gap-3">
           <div className="rounded-xl bg-[var(--tf-primary)]/10 p-3 text-[var(--tf-primary)]">
@@ -259,6 +463,7 @@ export default function SubmissionWorkspace({
             <h1 className="text-xl font-bold text-[var(--tf-text)]">
               {title}
             </h1>
+
             <p className="mt-1 max-w-2xl text-sm text-[var(--tf-muted)]">
               {description}
             </p>
@@ -276,15 +481,20 @@ export default function SubmissionWorkspace({
         </Button>
       </div>
 
+      {/* ERROR */}
       {error && (
         <div className="rounded-xl border border-[var(--tf-danger)]/30 bg-[var(--tf-danger)]/5 p-4 text-sm text-[var(--tf-danger)]">
           {error}
         </div>
       )}
 
+      {/* KPI CARDS */}
       <SubmissionKpiCards tasks={records} />
 
+      {/* SUBMISSIONS TABLE */}
       <div className="overflow-hidden rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)]">
+
+        {/* TABS */}
         <div className="flex flex-wrap border-b border-[var(--tf-border)] px-2">
           {adminMode ? (
             <>
@@ -294,7 +504,9 @@ export default function SubmissionWorkspace({
                 onClick={() => setActiveTab("all")}
               >
                 All Submissions
-                <Badge variant="neutral">{records.length}</Badge>
+                <Badge variant="neutral">
+                  {records.length}
+                </Badge>
               </TabButton>
 
               <TabButton
@@ -332,12 +544,15 @@ export default function SubmissionWorkspace({
                 onClick={() => setActiveTab("mine")}
               >
                 My Submissions
-                <Badge variant="neutral">{ownRecords.length}</Badge>
+                <Badge variant="neutral">
+                  {ownRecords.length}
+                </Badge>
               </TabButton>
             </>
           )}
         </div>
 
+        {/* TABLE CONTENT */}
         <div className="space-y-4 p-4">
           <SubmissionFilters
             values={filters}
@@ -354,7 +569,9 @@ export default function SubmissionWorkspace({
             onRetry={() => loadSubmissions(true)}
             onView={openDetails}
             onReview={openReview}
-            canReview={adminMode || activeTab === "incoming"}
+            canReview={
+              adminMode || activeTab === "incoming"
+            }
             adminMode={adminMode}
             reviewLabel={adminMode ? "Override" : "Review"}
             currentPage={page}
@@ -380,18 +597,19 @@ export default function SubmissionWorkspace({
         </div>
       </div>
 
+      {/* DETAILS MODAL */}
       <SubmissionDetailsModal
         open={detailsOpen}
         task={selectedTask}
-        onClose={() => {
-          setDetailsOpen(false);
-          setSelectedTask(null);
-        }}
+        onClose={closeDetails}
         onReview={openReview}
-        canReview={!adminMode && activeTab === "incoming"}
+        canReview={
+          !adminMode && activeTab === "incoming"
+        }
         canAdminOverride={adminMode}
       />
 
+      {/* REVIEW MODAL */}
       <SubmissionReviewModal
         open={reviewOpen}
         task={selectedTask}

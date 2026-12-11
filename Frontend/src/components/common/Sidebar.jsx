@@ -16,6 +16,7 @@ import {
   Settings,
   X,
   Workflow,
+  FileCheck2,
   Search,
   ChevronDown,
   PanelLeftClose,
@@ -73,6 +74,12 @@ const navigationGroups = [
         roles: ALL_ROLES,
       },
       { label: "Tasks", path: "/tasks", icon: ListChecks, roles: ALL_ROLES },
+      {
+        label: "Submissions",
+        path: "/submissions",
+        icon: FileCheck2,
+        roles: ["admin"],
+      },
       {
         label: "Resource Allocation",
         path: "/allocations",

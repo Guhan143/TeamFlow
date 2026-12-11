@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -13,6 +13,24 @@ from app.schemas.team import (
     TeamMembersUpdate,
     TeamStatusUpdate,
 )
+
+
+# =====================================================
+# CONSTANTS
+# =====================================================
+
+ROLE_ADMIN = "admin"
+ROLE_MANAGER = "team_manager"
+ROLE_LEADER = "team_leader"
+ROLE_MEMBER = "member"
+
+MANAGE_ROLES = {ROLE_ADMIN, ROLE_MANAGER}
+
+# Never load password fields when reading users.
+USER_PROJECTION = {
+    "password": 0,
+    "hashed_password": 0,
+}
 
 
 # =====================================================
@@ -53,6 +71,10 @@ def get_skills_collection():
 # COMMON HELPERS
 # =====================================================
 
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 def to_object_id(value: Any, field_name: str = "ID") -> ObjectId:
     if isinstance(value, ObjectId):
         return value
@@ -82,6 +104,10 @@ def safe_object_id(value: Any) -> Optional[ObjectId]:
     return None
 
 
+def str_or_none(value: Any) -> Optional[str]:
+    return str(value) if value else None
+
+
 def current_user_id(current_user: dict) -> ObjectId:
     return to_object_id(
         current_user.get("_id"),
@@ -105,11 +131,28 @@ def id_query_values(value: ObjectId) -> list:
     return [value, str(value)]
 
 
+def ids_query_values(values: Iterable[ObjectId]) -> list:
+    """Same as id_query_values, for many IDs at once."""
+    values = list(values)
+    return values + [str(value) for value in values]
+
+
+def require_manage_role(current_user: dict, detail: str) -> None:
+    if current_user.get("role") not in MANAGE_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail=detail,
+        )
+
+
 # =====================================================
-# USER SERIALIZATION HELPERS
+# USER HELPERS
 # =====================================================
 
-def get_user_name(user: dict) -> str:
+def get_user_name(user: Optional[dict]) -> str:
+    if not user:
+        return "Unknown User"
+
     return (
         user.get("name")
         or user.get("full_name")
@@ -117,24 +160,12 @@ def get_user_name(user: dict) -> str:
     )
 
 
-def get_user_designation(user: dict) -> Optional[str]:
-    designation_id = safe_object_id(user.get("designation_id"))
-
-    if not designation_id:
-        return None
-
-    designation = get_designations_collection().find_one({
-        "_id": designation_id,
-    })
-
-    return designation.get("name") if designation else None
-
-
-def get_user_skills(user: dict) -> list[str]:
+def parse_skill_refs(user: dict) -> list[tuple[str, Any]]:
     """
-    Return a user's skill names.
+    Read a user's skills in their original order.
 
-    Supports skill references stored as:
+    Returns ("id", ObjectId) or ("name", str) entries.
+    Supports skills stored as:
     - ObjectId
     - ObjectId string
     - Dictionary containing id / _id
@@ -147,72 +178,146 @@ def get_user_skills(user: dict) -> list[str]:
     if not isinstance(raw_skills, list):
         return []
 
-    skill_ids = []
-    skill_names = []
+    refs = []
 
     for skill in raw_skills:
 
         if isinstance(skill, dict):
-            skill_id = skill.get("id") or skill.get("_id")
             skill_name = skill.get("name")
 
             if skill_name:
-                skill_names.append(str(skill_name))
+                refs.append(("name", str(skill_name)))
+                continue
 
-            elif skill_id:
-                object_id = safe_object_id(skill_id)
+            object_id = safe_object_id(
+                skill.get("id") or skill.get("_id")
+            )
 
-                if object_id:
-                    skill_ids.append(object_id)
+            if object_id:
+                refs.append(("id", object_id))
 
             continue
 
         object_id = safe_object_id(skill)
 
         if object_id:
-            skill_ids.append(object_id)
+            refs.append(("id", object_id))
 
         elif isinstance(skill, str) and skill.strip():
-            # Plain skill name stored directly on the user.
-            skill_names.append(skill.strip())
+            refs.append(("name", skill.strip()))
 
-    # Resolve skill IDs into skill names.
-    if skill_ids:
-        skill_documents = get_skills_collection().find({
-            "_id": {"$in": skill_ids},
-        })
+    return refs
 
-        lookup = {
-            str(document["_id"]): document.get("name")
-            for document in skill_documents
+
+def load_user_context(users: Iterable[dict]) -> dict[str, dict]:
+    """
+    Load designations and skills for many users in two queries
+    instead of querying once per user.
+    """
+
+    users = list(users)
+
+    designation_ids = {
+        object_id
+        for user in users
+        if (object_id := safe_object_id(user.get("designation_id")))
+    }
+
+    skill_ids = {
+        value
+        for user in users
+        for kind, value in parse_skill_refs(user)
+        if kind == "id"
+    }
+
+    designations = {}
+
+    if designation_ids:
+        designations = {
+            str(document["_id"]): document
+            for document in get_designations_collection().find(
+                {"_id": {"$in": list(designation_ids)}},
+                {"name": 1, "department_id": 1, "is_active": 1},
+            )
         }
 
-        # Preserve the original order of the user's skills.
-        for skill_id in skill_ids:
-            name = lookup.get(str(skill_id))
+    skills = {}
 
-            if name:
-                skill_names.append(str(name))
+    if skill_ids:
+        skills = {
+            str(document["_id"]): document.get("name")
+            for document in get_skills_collection().find(
+                {"_id": {"$in": list(skill_ids)}},
+                {"name": 1},
+            )
+        }
 
-    # Remove duplicates while keeping order.
-    unique_names = []
+    return {
+        "designations": designations,
+        "skills": skills,
+    }
 
-    for name in skill_names:
-        if name not in unique_names:
-            unique_names.append(name)
 
-    return unique_names
+def resolve_designation_name(user: dict, context: dict) -> Optional[str]:
+    designation_id = safe_object_id(user.get("designation_id"))
+
+    if not designation_id:
+        return None
+
+    designation = context["designations"].get(str(designation_id))
+
+    return designation.get("name") if designation else None
+
+
+def resolve_skill_names(user: dict, context: dict) -> list[str]:
+    names = []
+
+    for kind, value in parse_skill_refs(user):
+        if kind == "name":
+            name = value
+        else:
+            name = context["skills"].get(str(value))
+
+        # Remove duplicates while keeping order.
+        if name and str(name) not in names:
+            names.append(str(name))
+
+    return names
+
+
+def get_user_designation(user: dict) -> Optional[str]:
+    """Single-user helper. Prefer load_user_context for lists."""
+    return resolve_designation_name(user, load_user_context([user]))
+
+
+def get_user_skills(user: dict) -> list[str]:
+    """Single-user helper. Prefer load_user_context for lists."""
+    return resolve_skill_names(user, load_user_context([user]))
+
+
+def build_member_summary(user: dict, context: dict) -> dict[str, Any]:
+    return {
+        "id": str(user["_id"]),
+        "name": get_user_name(user),
+        "email": user.get("email"),
+        "phone": user.get("phone"),
+        "designation": resolve_designation_name(user, context),
+        "skills": resolve_skill_names(user, context),
+        "is_active": user.get("is_active"),
+        "avatar_url": user.get("avatar_url"),
+    }
 
 
 # =====================================================
 # TEAM SERIALIZATION
 # =====================================================
 
-def serialize_team(team: dict) -> dict[str, Any]:
-    """
-    Serialize a team with department, Team Leader,
-    member designation, and skill information.
-    """
+def _serialize_team(
+    team: dict,
+    departments: dict[str, dict],
+    users: dict[str, dict],
+    context: dict,
+) -> dict[str, Any]:
 
     result = dict(team)
 
@@ -221,25 +326,16 @@ def serialize_team(team: dict) -> dict[str, Any]:
     # -------------------------------------------------
 
     team_id = result.pop("_id", None)
-    result["id"] = str(team_id) if team_id else None
+    result["id"] = str_or_none(team_id)
 
     department_id = team.get("department_id")
     manager_id = team.get("manager_id")
     team_leader_id = team.get("team_leader_id")
     member_ids = team.get("member_ids") or []
 
-    result["department_id"] = (
-        str(department_id) if department_id else None
-    )
-
-    result["manager_id"] = (
-        str(manager_id) if manager_id else None
-    )
-
-    result["team_leader_id"] = (
-        str(team_leader_id) if team_leader_id else None
-    )
-
+    result["department_id"] = str_or_none(department_id)
+    result["manager_id"] = str_or_none(manager_id)
+    result["team_leader_id"] = str_or_none(team_leader_id)
     result["member_ids"] = [
         str(member_id)
         for member_id in member_ids
@@ -247,100 +343,142 @@ def serialize_team(team: dict) -> dict[str, Any]:
     ]
 
     # -------------------------------------------------
-    # Department name
+    # Department
     # -------------------------------------------------
 
-    department_name = None
-    department_object_id = safe_object_id(department_id)
+    department = (
+        departments.get(str(department_id))
+        if department_id
+        else None
+    )
 
-    if department_object_id:
-        department = get_departments_collection().find_one({
-            "_id": department_object_id,
-        })
-
-        if department:
-            department_name = department.get("name")
-
-    result["department_name"] = department_name
+    result["department_name"] = (
+        department.get("name") if department else None
+    )
 
     # -------------------------------------------------
-    # Team Leader details
+    # Manager
     # -------------------------------------------------
 
-    team_leader = None
-    team_leader_name = None
-    leader_object_id = safe_object_id(team_leader_id)
+    manager = users.get(str(manager_id)) if manager_id else None
 
-    if leader_object_id:
-        leader = get_users_collection().find_one({
-            "_id": leader_object_id,
-            "role": "team_leader",
-        })
+    if manager and manager.get("role") != ROLE_MANAGER:
+        manager = None
 
-        if leader:
-            team_leader_name = get_user_name(leader)
-
-            team_leader = {
-                "id": str(leader["_id"]),
-                "name": team_leader_name,
-                "designation": get_user_designation(leader),
-            }
-
-    result["team_leader_name"] = team_leader_name
-    result["team_leader"] = team_leader
+    result["manager_name"] = (
+        get_user_name(manager) if manager else None
+    )
 
     # -------------------------------------------------
-    # Team Member details
+    # Team Leader
     # -------------------------------------------------
 
+    leader = users.get(str(team_leader_id)) if team_leader_id else None
+
+    if leader and leader.get("role") != ROLE_LEADER:
+        leader = None
+
+    if leader:
+        result["team_leader_name"] = get_user_name(leader)
+        result["team_leader"] = {
+            "id": str(leader["_id"]),
+            "name": get_user_name(leader),
+            "designation": resolve_designation_name(leader, context),
+        }
+    else:
+        result["team_leader_name"] = None
+        result["team_leader"] = None
+
     # -------------------------------------------------
-    # Team Member details
+    # Members (original order preserved)
     # -------------------------------------------------
 
     members = []
+    seen = set()
 
-    member_object_ids = [
-        safe_object_id(member_id)
-        for member_id in member_ids
-    ]
+    for member_id in member_ids:
+        key = str(member_id)
 
-    valid_member_ids = [
-        member_id
-        for member_id in member_object_ids
-        if member_id is not None
-    ]
+        if key in seen:
+            continue
 
-    if valid_member_ids:
-        member_documents = get_users_collection().find({
-            "_id": {"$in": valid_member_ids},
-            "role": "member",
-        })
+        seen.add(key)
+        member = users.get(key)
 
-        member_lookup = {
-            str(member["_id"]): member
-            for member in member_documents
-        }
-
-        # Preserve the original member order.
-        for member_id in member_ids:
-            member = member_lookup.get(str(member_id))
-
-            if member:
-                members.append({
-                    "id": str(member["_id"]),
-                    "name": get_user_name(member),
-                    "email": member.get("email"),
-                    "phone": member.get("phone"),
-                    "designation": get_user_designation(member),
-                    "skills": get_user_skills(member),
-                    "is_active": member.get("is_active"),
-                    "avatar_url": member.get("avatar_url"),
-                })
+        if member and member.get("role") == ROLE_MEMBER:
+            members.append(build_member_summary(member, context))
 
     result["members"] = members
     result["member_count"] = len(members)
 
     return result
+
+
+def serialize_teams(teams: list[dict]) -> list[dict[str, Any]]:
+    """
+    Serialize many teams with a fixed number of queries:
+    departments, users, designations and skills are each
+    loaded once for the whole list.
+    """
+
+    teams = [team for team in teams if team]
+
+    if not teams:
+        return []
+
+    department_ids = set()
+    user_ids = set()
+
+    for team in teams:
+        department_id = safe_object_id(team.get("department_id"))
+
+        if department_id:
+            department_ids.add(department_id)
+
+        for key in ("manager_id", "team_leader_id"):
+            user_id = safe_object_id(team.get(key))
+
+            if user_id:
+                user_ids.add(user_id)
+
+        for member_id in team.get("member_ids") or []:
+            user_id = safe_object_id(member_id)
+
+            if user_id:
+                user_ids.add(user_id)
+
+    departments = {}
+
+    if department_ids:
+        departments = {
+            str(document["_id"]): document
+            for document in get_departments_collection().find(
+                {"_id": {"$in": list(department_ids)}},
+                {"name": 1},
+            )
+        }
+
+    users = {}
+
+    if user_ids:
+        users = {
+            str(document["_id"]): document
+            for document in get_users_collection().find(
+                {"_id": {"$in": list(user_ids)}},
+                USER_PROJECTION,
+            )
+        }
+
+    context = load_user_context(users.values())
+
+    return [
+        _serialize_team(team, departments, users, context)
+        for team in teams
+    ]
+
+
+def serialize_team(team: dict) -> dict[str, Any]:
+    return serialize_teams([team])[0]
 
 
 # =====================================================
@@ -367,7 +505,7 @@ def get_department_by_id(department_id: Any) -> dict:
     return department
 
 
-def get_manager_department(manager_id: str) -> dict:
+def get_manager_department(manager_id: Any) -> dict:
     """
     A manager must be assigned to an active department.
     The department's manager_id determines the relationship.
@@ -378,11 +516,14 @@ def get_manager_department(manager_id: str) -> dict:
         "Manager ID",
     )
 
-    manager = get_users_collection().find_one({
-        "_id": manager_object_id,
-        "role": "team_manager",
-        "is_active": True,
-    })
+    manager = get_users_collection().find_one(
+        {
+            "_id": manager_object_id,
+            "role": ROLE_MANAGER,
+            "is_active": True,
+        },
+        {"_id": 1},
+    )
 
     if not manager:
         raise HTTPException(
@@ -410,7 +551,7 @@ def get_manager_department(manager_id: str) -> dict:
 
 def validate_department_leader(
     department: dict,
-    team_leader_id: str,
+    team_leader_id: Any,
 ) -> ObjectId:
     """
     Only the Team Leader assigned to this department
@@ -438,11 +579,14 @@ def validate_department_leader(
             detail="Team Leader is not assigned to this department",
         )
 
-    leader = get_users_collection().find_one({
-        "_id": leader_object_id,
-        "role": "team_leader",
-        "is_active": True,
-    })
+    leader = get_users_collection().find_one(
+        {
+            "_id": leader_object_id,
+            "role": ROLE_LEADER,
+            "is_active": True,
+        },
+        {"_id": 1},
+    )
 
     if not leader:
         raise HTTPException(
@@ -454,59 +598,19 @@ def validate_department_leader(
 
 
 # =====================================================
-# MEMBER DEPARTMENT VALIDATION
+# MEMBER VALIDATION
 # =====================================================
-
-def get_member_department(member: dict) -> ObjectId:
-    """
-    Members do not currently store department_id.
-
-    Their department is obtained through:
-    Member -> designation_id -> designation -> department_id
-    """
-
-    designation_id = member.get("designation_id")
-
-    if not designation_id:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Member {member.get('name')} has no designation",
-        )
-
-    designation_object_id = to_object_id(
-        designation_id,
-        "Member designation ID",
-    )
-
-    designation = get_designations_collection().find_one({
-        "_id": designation_object_id,
-        "is_active": True,
-    })
-
-    if not designation:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Active designation not found for {member.get('name')}",
-        )
-
-    department_id = safe_object_id(
-        designation.get("department_id")
-    )
-
-    if not department_id:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Designation has no valid department for {member.get('name')}",
-        )
-
-    return department_id
-
 
 def validate_members(
     member_ids: list[str],
-    department_id: ObjectId,
-    team_leader_id: ObjectId,
+    department_id: Any,
+    team_leader_id: Any,
 ) -> list[ObjectId]:
+    """
+    Members do not store department_id directly.
+    Their department comes from:
+    Member -> designation_id -> designation -> department_id
+    """
 
     department_object_id = to_object_id(
         department_id,
@@ -535,36 +639,93 @@ def validate_members(
             detail="Team Leader cannot be added as a team member",
         )
 
-    users = get_users_collection()
-    validated_ids = []
+    if not object_ids:
+        return []
+
+    # Load all members in one query.
+    members = {
+        str(document["_id"]): document
+        for document in get_users_collection().find(
+            {
+                "_id": {"$in": object_ids},
+                "role": ROLE_MEMBER,
+                "is_active": True,
+            },
+            {"name": 1, "full_name": 1, "designation_id": 1},
+        )
+    }
 
     for member_object_id in object_ids:
-        member = users.find_one({
-            "_id": member_object_id,
-            "role": "member",
-            "is_active": True,
-        })
-
-        if not member:
+        if str(member_object_id) not in members:
             raise HTTPException(
                 status_code=400,
                 detail=f"Active Member not found: {member_object_id}",
             )
 
-        member_department_id = get_member_department(member)
+    # Load all their designations in one query.
+    designation_ids = {
+        object_id
+        for member in members.values()
+        if (object_id := safe_object_id(member.get("designation_id")))
+    }
+
+    designations = {}
+
+    if designation_ids:
+        designations = {
+            str(document["_id"]): document
+            for document in get_designations_collection().find(
+                {
+                    "_id": {"$in": list(designation_ids)},
+                    "is_active": True,
+                },
+                {"department_id": 1},
+            )
+        }
+
+    for member_object_id in object_ids:
+        member = members[str(member_object_id)]
+        member_name = get_user_name(member)
+
+        if not member.get("designation_id"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Member {member_name} has no designation",
+            )
+
+        designation_id = safe_object_id(member.get("designation_id"))
+        designation = (
+            designations.get(str(designation_id))
+            if designation_id
+            else None
+        )
+
+        if not designation:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Active designation not found for {member_name}",
+            )
+
+        member_department_id = safe_object_id(
+            designation.get("department_id")
+        )
+
+        if not member_department_id:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Designation has no valid department for {member_name}",
+            )
 
         if member_department_id != department_object_id:
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"Member {member.get('name')} does not belong "
+                    f"Member {member_name} does not belong "
                     "to this team's department"
                 ),
             )
 
-        validated_ids.append(member_object_id)
-
-    return validated_ids
+    return object_ids
 
 
 # =====================================================
@@ -594,10 +755,10 @@ def get_accessible_team(
     role = current_user.get("role")
     user_id = current_user_id(current_user)
 
-    if role == "admin":
+    if role == ROLE_ADMIN:
         return team
 
-    if role == "team_manager":
+    if role == ROLE_MANAGER:
         if not ids_match(team.get("manager_id"), user_id):
             raise HTTPException(
                 status_code=403,
@@ -606,7 +767,7 @@ def get_accessible_team(
 
         return team
 
-    if role == "team_leader":
+    if role == ROLE_LEADER:
         if not ids_match(team.get("team_leader_id"), user_id):
             raise HTTPException(
                 status_code=403,
@@ -615,8 +776,8 @@ def get_accessible_team(
 
         return team
 
-    if role == "member":
-        member_ids = team.get("member_ids", [])
+    if role == ROLE_MEMBER:
+        member_ids = team.get("member_ids") or []
 
         if not any(ids_match(member_id, user_id) for member_id in member_ids):
             raise HTTPException(
@@ -632,6 +793,153 @@ def get_accessible_team(
     )
 
 
+def get_team_for_update(team_id: str) -> dict:
+    """Re-read a team after an update and serialize it."""
+    updated = get_teams_collection().find_one({
+        "_id": to_object_id(team_id, "Team ID"),
+    })
+
+    if not updated:
+        raise HTTPException(
+            status_code=404,
+            detail="Team not found",
+        )
+
+    return serialize_team(updated)
+
+
+# =====================================================
+# MANAGER CONTEXT (for the Create Team form)
+# =====================================================
+
+def get_manager_context(
+    manager_id: str,
+    current_user: dict,
+) -> dict[str, Any]:
+    """
+    Return the manager's department and its assigned Team Leader,
+    so the form can auto-fill the leader instead of guessing.
+    """
+
+    require_manage_role(
+        current_user,
+        "Only Admins and Team Managers can view this information",
+    )
+
+    if (
+        current_user.get("role") == ROLE_MANAGER
+        and not ids_match(manager_id, current_user_id(current_user))
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="You can only view your own department",
+        )
+
+    department = get_manager_department(manager_id)
+
+    team_leader = None
+    leader_id = safe_object_id(department.get("team_leader_id"))
+
+    if leader_id:
+        leader = get_users_collection().find_one(
+            {
+                "_id": leader_id,
+                "role": ROLE_LEADER,
+                "is_active": True,
+            },
+            USER_PROJECTION,
+        )
+
+        if leader:
+            context = load_user_context([leader])
+
+            team_leader = {
+                "id": str(leader["_id"]),
+                "name": get_user_name(leader),
+                "designation": resolve_designation_name(leader, context),
+            }
+
+    return {
+        "manager_id": str(to_object_id(manager_id, "Manager ID")),
+        "department_id": str(department["_id"]),
+        "department_name": department.get("name"),
+        "team_leader": team_leader,
+    }
+
+
+# =====================================================
+# ELIGIBLE MEMBERS (for the Manage Members modal)
+# =====================================================
+
+def list_eligible_members(
+    team_id: str,
+    current_user: dict,
+) -> list[dict[str, Any]]:
+    """
+    Active members whose designation belongs to the team's
+    department and who are not already on the team.
+    """
+
+    require_manage_role(
+        current_user,
+        "You do not have permission to manage team members",
+    )
+
+    team = get_accessible_team(
+        team_id,
+        current_user,
+    )
+
+    department_id = safe_object_id(team.get("department_id"))
+
+    if not department_id:
+        return []
+
+    designation_ids = [
+        document["_id"]
+        for document in get_designations_collection().find(
+            {
+                "department_id": {"$in": id_query_values(department_id)},
+                "is_active": True,
+            },
+            {"_id": 1},
+        )
+    ]
+
+    if not designation_ids:
+        return []
+
+    existing_ids = {
+        str(member_id)
+        for member_id in team.get("member_ids") or []
+    }
+
+    leader_id = str_or_none(team.get("team_leader_id"))
+
+    users = [
+        user
+        for user in get_users_collection().find(
+            {
+                "role": ROLE_MEMBER,
+                "is_active": True,
+                "designation_id": {
+                    "$in": ids_query_values(designation_ids),
+                },
+            },
+            USER_PROJECTION,
+        ).sort("name", 1)
+        if str(user["_id"]) not in existing_ids
+        and str(user["_id"]) != leader_id
+    ]
+
+    context = load_user_context(users)
+
+    return [
+        build_member_summary(user, context)
+        for user in users
+    ]
+
+
 # =====================================================
 # CREATE TEAM
 # =====================================================
@@ -641,18 +949,16 @@ def create_team(
     current_user: dict,
 ) -> dict[str, Any]:
 
+    require_manage_role(
+        current_user,
+        "Only Admins and Team Managers can create teams",
+    )
+
     role = current_user.get("role")
     user_id = current_user_id(current_user)
-
-    if role not in ["admin", "team_manager"]:
-        raise HTTPException(
-            status_code=403,
-            detail="Only Admins and Team Managers can create teams",
-        )
-
     manager_id = team_data.manager_id
 
-    if role == "team_manager" and not ids_match(manager_id, user_id):
+    if role == ROLE_MANAGER and not ids_match(manager_id, user_id):
         raise HTTPException(
             status_code=403,
             detail="You can only create teams assigned to yourself",
@@ -660,20 +966,30 @@ def create_team(
 
     # Resolve department through its assigned manager.
     department = get_manager_department(manager_id)
-    department_id = department["_id"]
 
     manager_object_id = to_object_id(
         manager_id,
         "Manager ID",
     )
 
-    # Verify the supplied leader is the department's assigned leader.
-    leader_object_id = validate_department_leader(
-        department,
-        team_data.team_leader_id,
+    # If no leader is supplied, use the department's assigned leader.
+    requested_leader_id = (
+        getattr(team_data, "team_leader_id", None)
+        or department.get("team_leader_id")
     )
 
-    now = datetime.now(timezone.utc)
+    if not requested_leader_id:
+        raise HTTPException(
+            status_code=400,
+            detail="This department has no assigned Team Leader",
+        )
+
+    leader_object_id = validate_department_leader(
+        department,
+        requested_leader_id,
+    )
+
+    now = utc_now()
 
     team_document = {
         "name": team_data.name.strip(),
@@ -682,7 +998,7 @@ def create_team(
             if team_data.description
             else None
         ),
-        "department_id": department_id,
+        "department_id": department["_id"],
         "manager_id": manager_object_id,
         "team_leader_id": leader_object_id,
         "member_ids": [],
@@ -711,25 +1027,19 @@ def list_teams(
     role = current_user.get("role")
     user_id = current_user_id(current_user)
 
-    filters = {}
+    filters: dict[str, Any] = {}
 
-    if role == "admin":
+    if role == ROLE_ADMIN:
         pass
 
-    elif role == "team_manager":
-        filters["manager_id"] = {
-            "$in": id_query_values(user_id),
-        }
+    elif role == ROLE_MANAGER:
+        filters["manager_id"] = {"$in": id_query_values(user_id)}
 
-    elif role == "team_leader":
-        filters["team_leader_id"] = {
-            "$in": id_query_values(user_id),
-        }
+    elif role == ROLE_LEADER:
+        filters["team_leader_id"] = {"$in": id_query_values(user_id)}
 
-    elif role == "member":
-        filters["member_ids"] = {
-            "$in": id_query_values(user_id),
-        }
+    elif role == ROLE_MEMBER:
+        filters["member_ids"] = {"$in": id_query_values(user_id)}
 
     else:
         raise HTTPException(
@@ -752,10 +1062,7 @@ def list_teams(
     )
 
     return {
-        "items": [
-            serialize_team(team)
-            for team in documents
-        ],
+        "items": serialize_teams(documents),
         "total": total,
         "skip": skip,
         "limit": limit,
@@ -789,11 +1096,10 @@ def update_team(
     current_user: dict,
 ) -> dict[str, Any]:
 
-    if current_user.get("role") not in ["admin", "team_manager"]:
-        raise HTTPException(
-            status_code=403,
-            detail="Only Admins and Team Managers can update teams",
-        )
+    require_manage_role(
+        current_user,
+        "Only Admins and Team Managers can update teams",
+    )
 
     team = get_accessible_team(
         team_id,
@@ -817,26 +1123,25 @@ def update_team(
 
         update_data["name"] = update_data["name"].strip()
 
-    if (
-        "description" in update_data
-        and update_data["description"] is not None
-    ):
-        update_data["description"] = update_data["description"].strip()
+        if len(update_data["name"]) < 2:
+            raise HTTPException(
+                status_code=422,
+                detail="Team name must contain at least 2 characters",
+            )
 
-    update_data["updated_at"] = datetime.now(timezone.utc)
+    if update_data.get("description") is not None:
+        update_data["description"] = (
+            update_data["description"].strip() or None
+        )
 
-    teams = get_teams_collection()
+    update_data["updated_at"] = utc_now()
 
-    teams.update_one(
+    get_teams_collection().update_one(
         {"_id": team["_id"]},
         {"$set": update_data},
     )
 
-    updated = teams.find_one({
-        "_id": team["_id"],
-    })
-
-    return serialize_team(updated)
+    return get_team_for_update(team["_id"])
 
 
 # =====================================================
@@ -849,11 +1154,10 @@ def update_team_leader(
     current_user: dict,
 ) -> dict[str, Any]:
 
-    if current_user.get("role") not in ["admin", "team_manager"]:
-        raise HTTPException(
-            status_code=403,
-            detail="Only Admins and Team Managers can assign a Team Leader",
-        )
+    require_manage_role(
+        current_user,
+        "Only Admins and Team Managers can assign a Team Leader",
+    )
 
     team = get_accessible_team(
         team_id,
@@ -877,34 +1181,28 @@ def update_team_leader(
 
     if any(
         ids_match(member_id, leader_object_id)
-        for member_id in team.get("member_ids", [])
+        for member_id in team.get("member_ids") or []
     ):
         raise HTTPException(
             status_code=400,
             detail="Remove this user from members before assigning as Team Leader",
         )
 
-    teams = get_teams_collection()
-
-    teams.update_one(
+    get_teams_collection().update_one(
         {"_id": team["_id"]},
         {
             "$set": {
                 "team_leader_id": leader_object_id,
-                "updated_at": datetime.now(timezone.utc),
+                "updated_at": utc_now(),
             }
         },
     )
 
-    updated = teams.find_one({
-        "_id": team["_id"],
-    })
-
-    return serialize_team(updated)
+    return get_team_for_update(team["_id"])
 
 
 # =====================================================
-# UPDATE TEAM MEMBERS
+# UPDATE TEAM MEMBERS (replace the whole list)
 # =====================================================
 
 def update_team_members(
@@ -913,11 +1211,10 @@ def update_team_members(
     current_user: dict,
 ) -> dict[str, Any]:
 
-    if current_user.get("role") not in ["admin", "team_manager"]:
-        raise HTTPException(
-            status_code=403,
-            detail="Only Admins and Team Managers can manage team members",
-        )
+    require_manage_role(
+        current_user,
+        "Only Admins and Team Managers can manage team members",
+    )
 
     team = get_accessible_team(
         team_id,
@@ -939,23 +1236,17 @@ def update_team_members(
         team_leader_id,
     )
 
-    teams = get_teams_collection()
-
-    teams.update_one(
+    get_teams_collection().update_one(
         {"_id": team["_id"]},
         {
             "$set": {
                 "member_ids": member_object_ids,
-                "updated_at": datetime.now(timezone.utc),
+                "updated_at": utc_now(),
             }
         },
     )
 
-    updated = teams.find_one({
-        "_id": team["_id"],
-    })
-
-    return serialize_team(updated)
+    return get_team_for_update(team["_id"])
 
 
 # =====================================================
@@ -968,34 +1259,27 @@ def update_team_status(
     current_user: dict,
 ) -> dict[str, Any]:
 
-    if current_user.get("role") not in ["admin", "team_manager"]:
-        raise HTTPException(
-            status_code=403,
-            detail="Only Admins and Team Managers can change team status",
-        )
+    require_manage_role(
+        current_user,
+        "Only Admins and Team Managers can change team status",
+    )
 
     team = get_accessible_team(
         team_id,
         current_user,
     )
 
-    teams = get_teams_collection()
-
-    teams.update_one(
+    get_teams_collection().update_one(
         {"_id": team["_id"]},
         {
             "$set": {
                 "is_active": status_data.is_active,
-                "updated_at": datetime.now(timezone.utc),
+                "updated_at": utc_now(),
             }
         },
     )
 
-    updated = teams.find_one({
-        "_id": team["_id"],
-    })
-
-    return serialize_team(updated)
+    return get_team_for_update(team["_id"])
 
 
 # =====================================================
@@ -1008,11 +1292,10 @@ def add_team_member(
     current_user: dict,
 ) -> dict[str, Any]:
 
-    if current_user.get("role") not in ["admin", "team_manager"]:
-        raise HTTPException(
-            status_code=403,
-            detail="You do not have permission to manage team members",
-        )
+    require_manage_role(
+        current_user,
+        "You do not have permission to manage team members",
+    )
 
     team = get_accessible_team(
         team_id,
@@ -1028,31 +1311,30 @@ def add_team_member(
             detail="Team department or Team Leader assignment is missing",
         )
 
-    member_object_ids = validate_members(
+    member_object_id = validate_members(
         [member_id],
         department_id,
         team_leader_id,
-    )
+    )[0]
 
-    teams = get_teams_collection()
+    if any(
+        ids_match(existing_id, member_object_id)
+        for existing_id in team.get("member_ids") or []
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Member is already assigned to this team",
+        )
 
-    teams.update_one(
+    get_teams_collection().update_one(
         {"_id": team["_id"]},
         {
-            "$addToSet": {
-                "member_ids": member_object_ids[0],
-            },
-            "$set": {
-                "updated_at": datetime.now(timezone.utc),
-            },
+            "$addToSet": {"member_ids": member_object_id},
+            "$set": {"updated_at": utc_now()},
         },
     )
 
-    updated = teams.find_one({
-        "_id": team["_id"],
-    })
-
-    return serialize_team(updated)
+    return get_team_for_update(team["_id"])
 
 
 # =====================================================
@@ -1065,11 +1347,10 @@ def remove_team_member(
     current_user: dict,
 ) -> dict[str, Any]:
 
-    if current_user.get("role") not in ["admin", "team_manager"]:
-        raise HTTPException(
-            status_code=403,
-            detail="You do not have permission to manage team members",
-        )
+    require_manage_role(
+        current_user,
+        "You do not have permission to manage team members",
+    )
 
     team = get_accessible_team(
         team_id,
@@ -1083,31 +1364,21 @@ def remove_team_member(
 
     if not any(
         ids_match(existing_id, member_object_id)
-        for existing_id in team.get("member_ids", [])
+        for existing_id in team.get("member_ids") or []
     ):
         raise HTTPException(
             status_code=404,
             detail="Member is not assigned to this team",
         )
 
-    teams = get_teams_collection()
-
-    teams.update_one(
+    get_teams_collection().update_one(
         {"_id": team["_id"]},
         {
             "$pull": {
-                "member_ids": {
-                    "$in": id_query_values(member_object_id),
-                },
+                "member_ids": {"$in": id_query_values(member_object_id)},
             },
-            "$set": {
-                "updated_at": datetime.now(timezone.utc),
-            },
+            "$set": {"updated_at": utc_now()},
         },
     )
 
-    updated = teams.find_one({
-        "_id": team["_id"],
-    })
-
-    return serialize_team(updated)
+    return get_team_for_update(team["_id"])

@@ -3,6 +3,7 @@ import api from "./api";
 
 const TASK_URL = "/tasks";
 const PAGE_SIZE = 100;
+const DETAIL_BATCH_SIZE = 10;
 
 const getItems = (data) => {
   if (Array.isArray(data)) return data;
@@ -17,31 +18,33 @@ const hasSubmission = (task) =>
     (Array.isArray(task?.submission_history) &&
       task.submission_history.length > 0) ||
     ["review", "completed", "changes_requested"].includes(
-      task?.status,
-    ),
+      task?.status
+    )
   );
 
 const submissionService = {
-  /**
-   * Get one page of tasks.
-   * The backend applies the logged-in user's access scope.
-   */
+  // GET TASKS
   getTasks: async (params = {}) => {
     const response = await api.get(TASK_URL, {
       params: {
         skip: params.skip ?? 0,
         limit: params.limit ?? PAGE_SIZE,
-        ...(params.project_id
-          ? { project_id: params.project_id }
-          : {}),
-        ...(params.team_id ? { team_id: params.team_id } : {}),
-        ...(params.status ? { status: params.status } : {}),
+        ...(params.project_id && {
+          project_id: params.project_id,
+        }),
+        ...(params.team_id && {
+          team_id: params.team_id,
+        }),
+        ...(params.status && {
+          status: params.status,
+        }),
       },
     });
 
     return response.data;
   },
 
+  // GET TASK DETAILS
   getTaskById: async (taskId) => {
     if (!taskId) {
       throw new Error("Task ID is required.");
@@ -51,11 +54,7 @@ const submissionService = {
     return response.data;
   },
 
-  /**
-   * Load all accessible tasks that have a submission, then load
-   * their enriched detail records. Detail responses contain names
-   * and submission history needed by the submission screens.
-   */
+  // GET SUBMISSION RECORDS
   getSubmissionRecords: async () => {
     const taskRecords = [];
     let skip = 0;
@@ -68,37 +67,48 @@ const submissionService = {
       });
 
       const items = getItems(response);
+
       taskRecords.push(...items);
 
       total = Number(response?.total ?? taskRecords.length);
-      skip += items.length;
 
       if (items.length === 0) break;
+
+      skip += items.length;
     } while (skip < total);
 
     const submittedTasks = taskRecords.filter(hasSubmission);
 
     const detailedRecords = [];
 
-    // Load in small batches to avoid flooding the API.
-    for (let index = 0; index < submittedTasks.length; index += 10) {
-      const batch = submittedTasks.slice(index, index + 10);
+    // Load task details in batches.
+    for (
+      let index = 0;
+      index < submittedTasks.length;
+      index += DETAIL_BATCH_SIZE
+    ) {
+      const batch = submittedTasks.slice(
+        index,
+        index + DETAIL_BATCH_SIZE
+      );
 
       const results = await Promise.all(
         batch.map(async (task) => {
           const taskId = task.id ?? task._id;
 
+          if (!taskId) return task;
+
           try {
             return await submissionService.getTaskById(taskId);
           } catch (error) {
-            // Keep the list record available if a detail request fails.
             console.error(
               `Unable to load submission details for task ${taskId}`,
-              error,
+              error
             );
+
             return task;
           }
-        }),
+        })
       );
 
       detailedRecords.push(...results);
@@ -110,37 +120,40 @@ const submissionService = {
     };
   },
 
+  // SUBMIT TASK
   submitTask: async (taskId, payload) => {
     const response = await api.post(
       `${TASK_URL}/${taskId}/submit`,
       {
         submission_note: payload.submission_note,
         attachment_urls: payload.attachment_urls ?? [],
-      },
+      }
     );
 
     return response.data;
   },
 
+  // REVIEW TASK
   reviewTask: async (taskId, payload) => {
     const response = await api.patch(
       `${TASK_URL}/${taskId}/review`,
       {
         decision: payload.decision,
         review_note: payload.review_note ?? "",
-      },
+      }
     );
 
     return response.data;
   },
 
+  // ADMIN REVIEW OVERRIDE
   adminReviewTask: async (taskId, payload) => {
     const response = await api.patch(
       `${TASK_URL}/${taskId}/admin-review`,
       {
         decision: payload.decision,
         admin_note: payload.admin_note,
-      },
+      }
     );
 
     return response.data;

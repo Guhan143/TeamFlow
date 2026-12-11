@@ -10,6 +10,7 @@ import {
 import DataTable from "../ui/DataTable/DataTable";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
+
 import SubmissionStatusBadge from "./SubmissionStatusBadge";
 
 import {
@@ -46,40 +47,58 @@ export default function SubmissionTable({
           <p className="font-semibold text-[var(--tf-text)]">
             {task.title || "Untitled task"}
           </p>
+
           <p className="mt-1 line-clamp-1 max-w-56 text-xs text-[var(--tf-muted)]">
             {task.description || "No description"}
           </p>
         </div>
       ),
     },
+
     {
       key: "submitter",
       header: "Submitted By",
-      render: (_, task) => (
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--tf-primary)]/10 text-xs font-bold text-[var(--tf-primary)]">
-            {getSubmitterName(task).charAt(0).toUpperCase()}
-          </span>
-          <div>
-            <p className="text-xs font-semibold text-[var(--tf-text)]">
-              {getSubmitterName(task)}
-            </p>
-            <p className="text-[11px] capitalize text-[var(--tf-muted)]">
-              {task.submission?.submitted_by_role?.replaceAll("_", " ") || "Member"}
-            </p>
+      render: (_, task) => {
+        const submitterName =
+          getSubmitterName(task) || "Unknown User";
+
+        const role = String(
+          task.submission?.submitted_by_role || "member"
+        ).replaceAll("_", " ");
+
+        return (
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--tf-primary)]/10 text-xs font-bold text-[var(--tf-primary)]">
+              {submitterName.charAt(0).toUpperCase()}
+            </span>
+
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[var(--tf-text)]">
+                {submitterName}
+              </p>
+
+              <p className="text-[11px] capitalize text-[var(--tf-muted)]">
+                {role}
+              </p>
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
+
     {
       key: "project",
       header: "Project / Team",
       render: (_, task) => (
         <div className="space-y-1">
           <p className="flex items-center gap-1.5 text-xs text-[var(--tf-text)]">
-            <FolderKanban size={13} className="text-[var(--tf-muted)]" />
+            <FolderKanban
+              size={13}
+              className="shrink-0 text-[var(--tf-muted)]"
+            />
             {task.project_name || "—"}
           </p>
+
           <p className="flex items-center gap-1.5 text-xs text-[var(--tf-muted)]">
             <Users size={13} />
             {task.team_name || "—"}
@@ -87,16 +106,19 @@ export default function SubmissionTable({
         </div>
       ),
     },
+
     {
       key: "submitted_at",
       header: "Submitted At",
       render: (_, task) => (
         <span className="flex items-center gap-1.5 text-xs text-[var(--tf-muted)]">
           <CalendarDays size={13} />
+
           {formatSubmissionDate(getSubmissionDate(task))}
         </span>
       ),
     },
+
     {
       key: "status",
       header: "Status",
@@ -104,23 +126,46 @@ export default function SubmissionTable({
         <SubmissionStatusBadge status={task.status} />
       ),
     },
+
     {
       key: "attempts",
       header: "Attempts",
-      render: (_, task) => (
-        <Badge variant="info">
-          {task.submission_history?.length || 1}
-        </Badge>
-      ),
+      render: (_, task) => {
+        const history = Array.isArray(task.submission_history)
+          ? task.submission_history
+          : [];
+
+        return (
+          <Badge variant="info">
+            {history.length || 1}
+          </Badge>
+        );
+      },
     },
+
     {
       key: "actions",
       header: "Actions",
       className: "text-right",
       render: (_, task) => {
+        const status = String(
+          task.status || ""
+        ).toLowerCase();
+
+        const adminCanAct =
+          adminMode &&
+          [
+            "review",
+            "completed",
+            "changes_requested",
+          ].includes(status);
+
+        const reviewerCanAct =
+          canReview && status === "review";
+
         const canAct = adminMode
-          ? ["review", "completed", "changes_requested"].includes(task.status)
-          : task.status === "review";
+          ? adminCanAct
+          : reviewerCanAct;
 
         return (
           <div className="flex justify-end gap-2">
@@ -133,13 +178,13 @@ export default function SubmissionTable({
               View
             </Button>
 
-            {canReview && canAct && (
+            {canAct && (
               <Button
                 size="sm"
                 onClick={() => onReview?.(task)}
               >
                 <ClipboardCheck size={14} />
-                {reviewLabel}
+                {adminMode ? "Override" : reviewLabel}
               </Button>
             )}
           </div>
