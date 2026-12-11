@@ -74,12 +74,12 @@ const navigationGroups = [
         roles: ALL_ROLES,
       },
       { label: "Tasks", path: "/tasks", icon: ListChecks, roles: ALL_ROLES },
-      {
-        label: "Submissions",
-        path: "/submissions",
-        icon: FileCheck2,
-        roles: ["admin"],
-      },
+    {
+  label: "Submissions",
+  path: "/submissions",
+  icon: FileCheck2,
+  roles: ["admin", "team_manager", "team_leader"],
+},
       {
         label: "Resource Allocation",
         path: "/allocations",
