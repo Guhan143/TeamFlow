@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ClipboardCheck,
@@ -103,7 +102,9 @@ export default function SubmissionWorkspace({
 
   const [reviewLoading, setReviewLoading] = useState(false);
 
-  // Determines where to return after closing the review modal.
+  // Where to return when the review modal is cancelled:
+  //   true  -> review was opened from the details modal -> go back to details
+  //   false -> review was opened from the table         -> go back to table
   const [returnToDetails, setReturnToDetails] = useState(false);
 
   // ------------------------------------------
@@ -330,27 +331,31 @@ export default function SubmissionWorkspace({
   // MODAL NAVIGATION
   // ------------------------------------------
 
-  // Open details directly from table.
+  // Table -> View
   const openDetails = useCallback((task) => {
     setSelectedTask(task);
     setReviewOpen(false);
-    setDetailsOpen(true);
     setReturnToDetails(false);
+    setDetailsOpen(true);
   }, []);
 
-  // Open review directly from table or details modal.
-  const openReview = useCallback(
-    (task) => {
-      const cameFromDetails = detailsOpen;
+  // Table -> Override / Review
+  // Cancel returns to the TABLE.
+  const openReviewFromTable = useCallback((task) => {
+    setSelectedTask(task);
+    setDetailsOpen(false);
+    setReturnToDetails(false);
+    setReviewOpen(true);
+  }, []);
 
-      setSelectedTask(task);
-      setReturnToDetails(cameFromDetails);
-
-      setDetailsOpen(false);
-      setReviewOpen(true);
-    },
-    [detailsOpen],
-  );
+  // Details modal -> Admin Override / Review Submission
+  // Cancel returns to the DETAILS modal.
+  const openReviewFromDetails = useCallback((task) => {
+    setSelectedTask(task);
+    setDetailsOpen(false);
+    setReturnToDetails(true);
+    setReviewOpen(true);
+  }, []);
 
   // Close details modal.
   const closeDetails = useCallback(() => {
@@ -359,20 +364,19 @@ export default function SubmissionWorkspace({
     setReturnToDetails(false);
   }, []);
 
-  // Close review modal.
+  // Close (cancel) review modal.
   const closeReview = useCallback(() => {
     if (reviewLoading) return;
 
     setReviewOpen(false);
 
     if (returnToDetails) {
+      // Keep selectedTask so the details modal re-opens on the same task.
       setDetailsOpen(true);
     } else {
       setSelectedTask(null);
       setDetailsOpen(false);
     }
-
-    setReturnToDetails(false);
   }, [reviewLoading, returnToDetails]);
 
   // ------------------------------------------
@@ -404,7 +408,7 @@ export default function SubmissionWorkspace({
           );
       }
 
-      // Update records and retrieve latest task details.
+      // Update table records, KPI cards and selected task.
       const { detailError } = await refreshReviewedTask(
         taskId,
         actionResponse,
@@ -412,18 +416,23 @@ export default function SubmissionWorkspace({
         payload.decision,
       );
 
-      // Always show the updated details modal after success.
+      // After success close everything and go back to the table.
+      // The table row and KPI cards are already updated.
+      // Clicking "View" afterwards opens the updated details.
       setReviewOpen(false);
-      setDetailsOpen(true);
+      setDetailsOpen(false);
       setReturnToDetails(false);
+      setSelectedTask(null);
 
       if (detailError) {
         setError(
-          "Review saved successfully. However, the latest task details could not be reloaded. The review response was used to update the status.",
+          "Review saved successfully. However, the latest task details could not be reloaded. The review response was used to update the status. Click Refresh to reload the full details.",
         );
       }
     } catch (requestError) {
+      // Rethrow-safe: show the error inside the review modal as well.
       setError(getErrorMessage(requestError));
+      throw requestError;
     } finally {
       setReviewLoading(false);
     }
@@ -433,7 +442,7 @@ export default function SubmissionWorkspace({
   // PAGE
   // ------------------------------------------
 
-  const headingIcon = adminMode
+  const HeadingIcon = adminMode
     ? ShieldCheck
     : ClipboardCheck;
 
@@ -447,16 +456,13 @@ export default function SubmissionWorkspace({
   }
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="min-w-0 space-y-6 pb-8">
 
       {/* HEADER */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex items-start gap-3">
           <div className="rounded-xl bg-[var(--tf-primary)]/10 p-3 text-[var(--tf-primary)]">
-            {(() => {
-              const Icon = headingIcon;
-              return <Icon size={22} />;
-            })()}
+            <HeadingIcon size={22} />
           </div>
 
           <div>
@@ -492,7 +498,7 @@ export default function SubmissionWorkspace({
       <SubmissionKpiCards tasks={records} />
 
       {/* SUBMISSIONS TABLE */}
-      <div className="overflow-hidden rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)]">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--tf-border)] bg-[var(--tf-surface)]">
 
         {/* TABS */}
         <div className="flex flex-wrap border-b border-[var(--tf-border)] px-2">
@@ -553,7 +559,7 @@ export default function SubmissionWorkspace({
         </div>
 
         {/* TABLE CONTENT */}
-        <div className="space-y-4 p-4">
+        <div className="min-w-0 space-y-4 p-4">
           <SubmissionFilters
             values={filters}
             onChange={handleFilterChange}
@@ -568,7 +574,7 @@ export default function SubmissionWorkspace({
             error=""
             onRetry={() => loadSubmissions(true)}
             onView={openDetails}
-            onReview={openReview}
+            onReview={openReviewFromTable}
             canReview={
               adminMode || activeTab === "incoming"
             }
@@ -602,7 +608,7 @@ export default function SubmissionWorkspace({
         open={detailsOpen}
         task={selectedTask}
         onClose={closeDetails}
-        onReview={openReview}
+        onReview={openReviewFromDetails}
         canReview={
           !adminMode && activeTab === "incoming"
         }
